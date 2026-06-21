@@ -1,0 +1,1884 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Smart Factory Control Center — Extrusion</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+<link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;600;700;900&family=Rajdhani:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<style>
+/* ============================================================
+   DESIGN TOKENS
+   ============================================================ */
+:root{
+  --bg-primary:#070b15;
+  --bg-secondary:#0d1220;
+  --bg-tertiary:#141a2e;
+  --bg-glass:rgba(20,26,46,0.65);
+  --bg-glass-strong:rgba(20,26,46,0.85);
+  --accent-primary:#00d4ff;
+  --accent-secondary:#00ff88;
+  --accent-warning:#ffaa00;
+  --accent-danger:#ff3366;
+  --accent-purple:#a855f7;
+  --status-running:#00ff88;
+  --status-idle:#ffaa00;
+  --status-maintenance:#00d4ff;
+  --status-stopped:#ff3366;
+  --text-primary:#e8edf5;
+  --text-secondary:#94a0b8;
+  --text-tertiary:#5a6478;
+  --border:rgba(0,212,255,0.16);
+  --border-hover:rgba(0,212,255,0.36);
+  --glow-p:0 0 14px rgba(0,212,255,0.45);
+  --glow-s:0 0 14px rgba(0,255,136,0.45);
+  --glow-d:0 0 14px rgba(255,51,102,0.45);
+  --font-primary:'Orbitron',sans-serif;
+  --font-body:'Rajdhani',sans-serif;
+  --r-sm:4px;--r-md:7px;--r-lg:10px;--r-xl:14px;--r-2xl:20px;
+  --t-fast:.18s cubic-bezier(.4,0,.2,1);
+  --t-med:.28s cubic-bezier(.4,0,.2,1);
+  --t-slow:.45s cubic-bezier(.4,0,.2,1);
+  --t-bounce:.5s cubic-bezier(.34,1.56,.64,1);
+  --shadow-sm:0 2px 8px rgba(0,0,0,.3);
+  --shadow-md:0 4px 18px rgba(0,0,0,.35);
+  --shadow-lg:0 8px 32px rgba(0,0,0,.45);
+  --shadow-glow:0 0 24px rgba(0,212,255,.18);
+}
+*,*::before,*::after{margin:0;padding:0;box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{
+  font-family:var(--font-body);
+  background:var(--bg-primary);
+  color:var(--text-primary);
+  overflow-x:hidden;
+  font-size:13px;
+  line-height:1.5;
+  -webkit-font-smoothing:antialiased;
+  -moz-osx-font-smoothing:grayscale;
+}
+/* Animated grid background + ambient blobs */
+body::before{
+  content:'';position:fixed;inset:0;z-index:0;pointer-events:none;
+  background:
+    radial-gradient(circle at 20% 10%, rgba(0,212,255,.06), transparent 40%),
+    radial-gradient(circle at 80% 90%, rgba(0,255,136,.05), transparent 40%),
+    radial-gradient(circle at 50% 50%, rgba(168,85,247,.03), transparent 50%),
+    linear-gradient(90deg,rgba(0,212,255,.025) 1px,transparent 1px),
+    linear-gradient(rgba(0,212,255,.025) 1px,transparent 1px);
+  background-size:auto,auto,auto,44px 44px,44px 44px;
+  animation:ambient 30s ease-in-out infinite alternate;
+}
+@keyframes ambient{
+  0%   {background-position:0% 0%,0% 0%,0% 0%,0 0,0 0;}
+  100% {background-position:20% 30%,-20% -30%,30% -30%,0 0,0 0;}
+}
+/* ============================================================
+   KEYFRAMES
+   ============================================================ */
+@keyframes spin{to{transform:rotate(360deg)}}
+@keyframes loading{0%,100%{width:0}50%{width:100%}}
+@keyframes pulse{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.5;transform:scale(1.3)}}
+@keyframes blink{0%,100%{opacity:1}50%{opacity:.25}}
+@keyframes shimmer{0%{transform:translateX(-100%)}100%{transform:translateX(100%)}}
+@keyframes progressShine{0%{transform:translateX(-100%)}100%{transform:translateX(100%)}}
+@keyframes fadeInUp{from{opacity:0;transform:translateY(16px) scale(.97)}to{opacity:1;transform:translateY(0) scale(1)}}
+@keyframes slideInRight{from{opacity:0;transform:translateX(40px)}to{opacity:1;transform:translateX(0)}}
+@keyframes flashHighlight{
+  0%   {box-shadow:0 0 0 0 rgba(0,255,136,.7), 0 6px 22px rgba(0,0,0,.45);}
+  60%  {box-shadow:0 0 0 14px rgba(0,255,136,0), 0 6px 22px rgba(0,0,0,.45);}
+  100% {box-shadow:0 0 0 0 rgba(0,255,136,0),    0 6px 22px rgba(0,0,0,.45);}
+}
+@keyframes ripple{to{transform:scale(4);opacity:0}}
+@keyframes toastSlide{
+  0%   {opacity:0;transform:translateX(120%) scale(.85)}
+  60%  {opacity:1;transform:translateX(-8px) scale(1.02)}
+  100% {opacity:1;transform:translateX(0)   scale(1)}
+}
+@keyframes toastExit{to{opacity:0;transform:translateX(120%) scale(.85)}}
+@keyframes successCheck{
+  0%   {transform:scale(0) rotate(-180deg);opacity:0}
+  60%  {transform:scale(1.2) rotate(20deg);opacity:1}
+  100% {transform:scale(1)   rotate(0deg);opacity:1}
+}
+@keyframes float{0%,100%{transform:translateY(0)}50%{transform:translateY(-4px)}}
+@keyframes glow{0%,100%{box-shadow:0 0 10px rgba(0,212,255,.3)}50%{box-shadow:0 0 20px rgba(0,212,255,.6)}}
+@keyframes shake{10%,90%{transform:translateX(-1px)}20%,80%{transform:translateX(2px)}30%,50%,70%{transform:translateX(-4px)}40%,60%{transform:translateX(4px)}}
+/* ============================================================
+   LOADING SCREEN
+   ============================================================ */
+.loading-screen{position:fixed;inset:0;background:radial-gradient(ellipse at center,#0d1220,#070b15);display:flex;align-items:center;justify-content:center;z-index:9999;transition:opacity .6s,visibility .6s}
+.loading-screen.hidden{opacity:0;visibility:hidden}
+.loading-spinner{width:72px;height:72px;border:3px solid rgba(0,212,255,.1);border-top:3px solid var(--accent-primary);border-right:3px solid var(--accent-secondary);border-radius:50%;animation:spin 1s linear infinite;margin:0 auto 1.4rem;box-shadow:var(--glow-p)}
+.loading-content{text-align:center;animation:fadeInUp .6s ease-out}
+.loading-content h2{font-family:var(--font-primary);font-size:1.15rem;color:var(--accent-primary);letter-spacing:3px;margin-bottom:.6rem;background:linear-gradient(90deg,var(--accent-primary),var(--accent-secondary));-webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text}
+.loading-content p{color:var(--text-secondary);margin-bottom:1.4rem;font-size:.85rem}
+.loading-bar{width:260px;height:3px;background:rgba(0,212,255,.1);border-radius:2px;overflow:hidden;margin:0 auto}
+.loading-progress{height:100%;background:linear-gradient(90deg,var(--accent-primary),var(--accent-secondary));animation:loading 2s ease-in-out infinite;box-shadow:0 0 8px var(--accent-primary)}
+/* ============================================================
+   TOP NAVBAR
+   ============================================================ */
+.top-navbar{
+  background:linear-gradient(180deg,rgba(20,26,46,.85),rgba(20,26,46,.65));
+  backdrop-filter:blur(16px) saturate(180%);
+  -webkit-backdrop-filter:blur(16px) saturate(180%);
+  border-bottom:1px solid var(--border);
+  padding:.5rem 1.25rem;
+  display:flex;align-items:center;justify-content:space-between;
+  position:sticky;top:0;z-index:100;
+  box-shadow:0 4px 24px rgba(0,0,0,.4);
+  height:56px;
+}
+.logo-section{display:flex;align-items:center;gap:.7rem}
+.logo-section i{font-size:1.5rem;color:var(--accent-primary);filter:drop-shadow(0 0 8px var(--accent-primary));animation:float 4s ease-in-out infinite}
+.logo-section h1{font-family:var(--font-primary);font-size:1rem;font-weight:700;letter-spacing:2.5px;background:linear-gradient(90deg,var(--accent-primary),var(--accent-secondary));-webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text}
+.navbar-right{display:flex;align-items:center;gap:.5rem}
+.datetime-display{text-align:right;margin-right:.5rem;line-height:1.15}
+.date-display{font-size:.7rem;color:var(--text-secondary)}
+.time-display{font-family:var(--font-primary);font-size:.95rem;color:var(--accent-primary);font-weight:600;letter-spacing:1px}
+/* Icon buttons w/ ripple */
+.icon-btn{
+  background:rgba(0,212,255,.08);
+  border:1px solid var(--border);
+  color:var(--accent-primary);
+  width:34px;height:34px;
+  border-radius:var(--r-md);
+  display:flex;align-items:center;justify-content:center;
+  cursor:pointer;
+  transition:transform var(--t-fast),background var(--t-fast),border-color var(--t-fast),box-shadow var(--t-fast);
+  font-size:.85rem;
+  position:relative;overflow:hidden;
+}
+.icon-btn:hover{background:rgba(0,212,255,.2);border-color:var(--border-hover);box-shadow:var(--glow-p);transform:translateY(-2px)}
+.icon-btn:active{transform:translateY(0) scale(.95)}
+.icon-btn i.rotating{animation:spin 2s linear infinite}
+.icon-btn .ripple{position:absolute;border-radius:50%;background:rgba(0,212,255,.4);transform:scale(0);animation:ripple .6s linear;pointer-events:none}
+/* ============================================================
+   LAYOUT
+   ============================================================ */
+.dashboard-container{position:relative;z-index:1}
+.main-grid{
+  display:grid;
+  grid-template-columns:250px 1fr 240px;
+  gap:.7rem;
+  padding:.7rem;
+  min-height:calc(100vh - 56px);
+}
+/* ============================================================
+   GLASS CARD — the building block
+   ============================================================ */
+.glass-card{
+  background:var(--bg-glass);
+  backdrop-filter:blur(12px) saturate(150%);
+  -webkit-backdrop-filter:blur(12px) saturate(150%);
+  border:1px solid var(--border);
+  border-radius:var(--r-lg);
+  padding:.75rem;
+  box-shadow:var(--shadow-md), inset 0 1px 0 rgba(255,255,255,.04);
+  transition:border-color var(--t-med),box-shadow var(--t-med),transform var(--t-med);
+  position:relative;
+}
+.glass-card::after{
+  content:'';position:absolute;inset:0;
+  border-radius:inherit;pointer-events:none;
+  background:linear-gradient(180deg,rgba(255,255,255,.03),transparent 50%);
+}
+.glass-card:hover{
+  border-color:var(--border-hover);
+  box-shadow:var(--shadow-lg), var(--shadow-glow), inset 0 1px 0 rgba(255,255,255,.06);
+}
+.card-header{display:flex;align-items:center;gap:.45rem;margin-bottom:.6rem;padding-bottom:.5rem;border-bottom:1px solid var(--border)}
+.card-header i{color:var(--accent-primary);font-size:.95rem;filter:drop-shadow(0 0 4px var(--accent-primary))}
+.card-header h3{font-family:var(--font-primary);font-size:.72rem;letter-spacing:1.3px;flex:1;color:var(--text-primary)}
+.card-body{color:var(--text-secondary)}
+/* ============================================================
+   LEFT SIDEBAR — ATTENDANCE + STATUS
+   ============================================================ */
+.left-sidebar{display:flex;flex-direction:column;gap:.7rem}
+/* Navigation Menu */
+.navigation-menu {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+.nav-btn {
+  width: 100%;
+  padding: 0.6rem 0.8rem;
+  background: rgba(0, 0, 0, 0.35);
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+  color: var(--text-secondary);
+  font-family: var(--font-body);
+  font-size: 0.8rem;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+  transition: all var(--t-fast);
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+  text-decoration: none;
+}
+.nav-btn i {
+  color: var(--accent-primary);
+  font-size: 0.9rem;
+  width: 20px;
+  text-align: center;
+}
+.nav-btn:hover {
+  background: rgba(0, 212, 255, 0.15);
+  border-color: var(--accent-primary);
+  color: var(--accent-primary);
+  transform: translateX(4px);
+}
+.nav-btn.active {
+  background: linear-gradient(135deg, rgba(0, 212, 255, 0.25), rgba(0, 255, 136, 0.15));
+  border-color: var(--accent-primary);
+  color: var(--accent-primary);
+  box-shadow: 0 0 12px rgba(0, 212, 255, 0.3);
+}
+.attendance-overview{display:grid;grid-template-columns:repeat(3,1fr);gap:.4rem;margin-bottom:.8rem}
+.attendance-stat-card{background:rgba(0,0,0,.35);border:1.5px solid;border-radius:var(--r-md);padding:.55rem .35rem;text-align:center;position:relative;overflow:hidden;transition:transform var(--t-fast),box-shadow var(--t-fast)}
+.attendance-stat-card::before{content:'';position:absolute;top:0;left:0;width:100%;height:2px;background:currentColor;box-shadow:0 0 8px currentColor}
+.attendance-stat-card:hover{transform:translateY(-3px);box-shadow:0 6px 16px rgba(0,0,0,.4)}
+.attendance-stat-card.planned{border-color:var(--accent-primary)}
+.attendance-stat-card.present{border-color:var(--status-running)}
+.attendance-stat-card.absent{border-color:var(--accent-danger)}
+.attendance-stat-icon{width:30px;height:30px;margin:0 auto .35rem;display:flex;align-items:center;justify-content:center;border-radius:50%;font-size:.9rem}
+.attendance-stat-card.planned .attendance-stat-icon{background:rgba(0,212,255,.15);color:var(--accent-primary)}
+.attendance-stat-card.present .attendance-stat-icon{background:rgba(0,255,136,.15);color:var(--status-running)}
+.attendance-stat-card.absent .attendance-stat-icon{background:rgba(255,51,102,.15);color:var(--accent-danger)}
+.attendance-stat-label{font-size:.62rem;color:var(--text-tertiary);text-transform:uppercase;letter-spacing:.8px;margin-bottom:.25rem;font-weight:600}
+.attendance-stat-value{font-family:var(--font-primary);font-size:1.25rem;font-weight:900}
+.attendance-stat-card.present .attendance-stat-value{color:var(--status-running)}
+.attendance-stat-card.absent .attendance-stat-value{color:var(--accent-danger)}
+.attendance-visual-section{background:rgba(0,0,0,.22);border-radius:var(--r-md);padding:.6rem;margin-bottom:.6rem}
+.attendance-chart-container{height:110px;position:relative}
+.attendance-rate-display{text-align:center;padding:.65rem .75rem;background:linear-gradient(135deg,rgba(0,255,136,.08),rgba(0,212,255,.08));border:1px solid rgba(0,255,136,.25);border-radius:var(--r-md);position:relative;overflow:hidden}
+.attendance-rate-display::before{content:'';position:absolute;inset:0;background:linear-gradient(45deg,transparent,rgba(255,255,255,.05),transparent);animation:shimmer 3.5s infinite}
+.attendance-rate-label{font-size:.65rem;color:var(--text-tertiary);text-transform:uppercase;letter-spacing:1.2px;margin-bottom:.4rem;font-weight:600}
+.attendance-rate-value{font-family:var(--font-primary);font-size:1.55rem;font-weight:900;background:linear-gradient(90deg,var(--accent-primary),var(--accent-secondary));-webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text;margin-bottom:.4rem}
+.attendance-progress-bar{width:100%;height:8px;background:rgba(0,0,0,.35);border-radius:4px;overflow:hidden}
+.attendance-progress-fill{height:100%;background:linear-gradient(90deg,var(--accent-primary),var(--accent-secondary));border-radius:4px;transition:width 1.2s cubic-bezier(.4,0,.2,1);box-shadow:0 0 12px rgba(0,255,136,.6);position:relative}
+.attendance-progress-fill::after{content:'';position:absolute;inset:0;background:linear-gradient(90deg,transparent,rgba(255,255,255,.3),transparent);animation:progressShine 2s infinite}
+.machine-status-grid{display:grid;grid-template-columns:1fr 1fr;gap:.45rem;margin-bottom:.65rem}
+.machine-status-card{background:rgba(0,0,0,.4);border:1.5px solid;border-radius:var(--r-md);padding:.5rem .55rem;display:flex;align-items:center;gap:.5rem;position:relative;overflow:hidden;cursor:pointer;transition:transform var(--t-fast),background var(--t-fast)}
+.machine-status-card::before{content:'';position:absolute;left:0;top:0;width:4px;height:100%;background:currentColor;box-shadow:0 0 8px currentColor}
+.machine-status-card:hover{transform:translateX(4px);background:rgba(0,0,0,.55)}
+.machine-status-card.running{border-color:var(--status-running)}
+.machine-status-card.idle{border-color:var(--status-idle)}
+.machine-status-card.maintenance{border-color:var(--status-maintenance)}
+.machine-status-card.stopped{border-color:var(--status-stopped)}
+.machine-status-icon-wrapper{width:34px;height:34px;flex-shrink:0;display:flex;align-items:center;justify-content:center;border-radius:50%}
+.machine-status-card.running .machine-status-icon-wrapper{background:rgba(0,255,136,.15);box-shadow:0 0 14px rgba(0,255,136,.4)}
+.machine-status-card.idle .machine-status-icon-wrapper{background:rgba(255,170,0,.15);box-shadow:0 0 14px rgba(255,170,0,.4)}
+.machine-status-card.maintenance .machine-status-icon-wrapper{background:rgba(0,212,255,.15);box-shadow:0 0 14px rgba(0,212,255,.4)}
+.machine-status-card.stopped .machine-status-icon-wrapper{background:rgba(255,51,102,.15);box-shadow:0 0 14px rgba(255,51,102,.4)}
+.machine-status-icon{font-size:1.1rem}
+.machine-status-card.running .machine-status-icon{color:var(--status-running);animation:pulse 2s infinite}
+.machine-status-card.idle .machine-status-icon{color:var(--status-idle)}
+.machine-status-card.maintenance .machine-status-icon{color:var(--status-maintenance);animation:spin 3s linear infinite}
+.machine-status-card.stopped .machine-status-icon{color:var(--accent-danger);animation:blink 1.5s infinite}
+.machine-status-label{font-size:.62rem;color:var(--text-tertiary);text-transform:uppercase;letter-spacing:.7px;margin-bottom:.15rem;font-weight:600}
+.machine-status-count{font-family:var(--font-primary);font-size:1.3rem;font-weight:900;line-height:1}
+.machine-status-card.running .machine-status-count{color:var(--status-running);text-shadow:0 0 10px var(--status-running)}
+.machine-status-card.idle .machine-status-count{color:var(--status-idle);text-shadow:0 0 10px var(--status-idle)}
+.machine-status-card.maintenance .machine-status-count{color:var(--status-maintenance);text-shadow:0 0 10px var(--status-maintenance)}
+.machine-status-card.stopped .machine-status-count{color:var(--accent-danger);text-shadow:0 0 10px var(--accent-danger)}
+.machine-status-percentage{font-size:.65rem;color:var(--text-secondary)}
+.status-distribution-section{background:rgba(0,0,0,.22);border-radius:var(--r-md);padding:.6rem}
+.status-distribution-chart{height:120px}
+/* ============================================================
+   MAIN CONTENT
+   ============================================================ */
+.main-content{display:flex;flex-direction:column;gap:.7rem}
+/* KPI grid */
+.kpi-section{display:grid;grid-template-columns:repeat(6,1fr);gap:.55rem}
+.kpi-card{
+  background:var(--bg-glass);
+  backdrop-filter:blur(12px);
+  border:1px solid var(--border);
+  border-radius:var(--r-md);
+  padding:.65rem .75rem;
+  display:flex;flex-direction:column;gap:.3rem;
+  position:relative;overflow:hidden;
+  transition:all var(--t-med);
+  animation:fadeInUp .5s ease-out both;
+}
+.kpi-card::before{
+  content:'';position:absolute;top:0;left:0;width:100%;height:2px;
+  background:linear-gradient(90deg,var(--accent-primary),var(--accent-secondary));
+  box-shadow:0 0 8px var(--accent-primary);
+}
+.kpi-card:hover{transform:translateY(-4px);box-shadow:0 10px 28px rgba(0,212,255,.22);border-color:var(--accent-primary)}
+.kpi-icon{width:30px;height:30px;display:flex;align-items:center;justify-content:center;background:rgba(0,212,255,.12);border-radius:var(--r-sm);color:var(--accent-primary);font-size:.95rem;transition:transform var(--t-fast)}
+.kpi-card:hover .kpi-icon{transform:scale(1.1) rotate(-5deg)}
+.kpi-label{font-size:.62rem;color:var(--text-tertiary);text-transform:uppercase;letter-spacing:.9px;font-weight:600}
+.kpi-value{font-family:var(--font-primary);font-size:1.25rem;font-weight:700;color:var(--text-primary);transition:color var(--t-fast)}
+.kpi-trend{display:inline-flex;align-items:center;gap:.25rem;font-size:.7rem;padding:.18rem .55rem;border-radius:var(--r-sm);font-weight:600;width:fit-content}
+.kpi-trend.positive{background:rgba(0,255,136,.12);color:var(--status-running)}
+.kpi-trend.negative{background:rgba(255,51,102,.12);color:var(--accent-danger)}
+.kpi-sparkline{height:26px}
+.risk-level{font-weight:700;padding:.12rem .5rem;border-radius:var(--r-sm);font-size:.68rem;letter-spacing:.5px}
+/* Filter bar */
+.filter-section{
+  display:flex;align-items:center;gap:.6rem;
+  background:var(--bg-glass);backdrop-filter:blur(12px);
+  border:1px solid var(--border);border-radius:var(--r-lg);
+  padding:.55rem .85rem;flex-wrap:wrap;
+  animation:fadeInUp .5s ease-out both;
+}
+.search-box{flex:1;position:relative;min-width:200px}
+.search-box i{position:absolute;left:.7rem;top:50%;transform:translateY(-50%);color:var(--text-tertiary);font-size:.85rem;pointer-events:none}
+.search-box input{
+  width:100%;padding:.5rem .65rem .5rem 2.2rem;
+  background:rgba(0,0,0,.35);border:1px solid var(--border);border-radius:var(--r-md);
+  color:var(--text-primary);font-family:var(--font-body);font-size:.85rem;
+  transition:border-color var(--t-fast),box-shadow var(--t-fast),background var(--t-fast);
+}
+.search-box input:focus{outline:none;border-color:var(--accent-primary);background:rgba(0,0,0,.55);box-shadow:0 0 0 3px rgba(0,212,255,.1)}
+.search-box input::placeholder{color:var(--text-tertiary)}
+.kbd{display:inline-block;padding:1px 5px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.1);border-radius:3px;font-size:.62rem;color:var(--text-tertiary);font-family:var(--font-primary);position:absolute;right:.7rem;top:50%;transform:translateY(-50%);pointer-events:none}
+.filter-buttons{display:flex;gap:.35rem;flex-wrap:wrap}
+.filter-btn{
+  padding:.4rem .8rem;background:rgba(0,0,0,.35);
+  border:1px solid var(--border);border-radius:var(--r-md);
+  color:var(--text-secondary);font-family:var(--font-body);font-size:.78rem;font-weight:600;
+  cursor:pointer;transition:all var(--t-fast);position:relative;overflow:hidden;
+}
+.filter-btn:hover{background:rgba(0,212,255,.15);border-color:var(--accent-primary);color:var(--accent-primary);transform:translateY(-1px)}
+.filter-btn.active{background:linear-gradient(135deg,rgba(0,212,255,.25),rgba(0,255,136,.15));border-color:var(--accent-primary);color:var(--accent-primary);box-shadow:0 0 0 1px var(--accent-primary), 0 0 12px rgba(0,212,255,.3)}
+.machine-count-pill{
+  padding:.28rem .65rem;background:rgba(0,212,255,.1);
+  border:1px solid var(--border);border-radius:var(--r-md);
+  font-size:.72rem;color:var(--text-secondary);font-family:var(--font-primary);
+  letter-spacing:.5px;
+}
+.machine-count-pill b{color:var(--accent-primary);margin-right:.25rem;font-size:.85rem}
+/* ============================================================
+   MACHINE GRID + PANELS
+   ============================================================ */
+.machine-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:.7rem}
+.machine-panel{
+  background:linear-gradient(160deg,rgba(20,26,46,.92),rgba(10,14,28,.96));
+  border:1.5px solid;border-radius:var(--r-xl);
+  padding:0;position:relative;overflow:hidden;
+  transition:transform var(--t-med),box-shadow var(--t-med),border-color var(--t-med);
+  animation:fadeInUp .5s cubic-bezier(.34,1.56,.64,1) both;
+  box-shadow:var(--shadow-md);
+}
+.machine-panel.RUNNING    {border-color:var(--status-running)}
+.machine-panel.IDLE       {border-color:var(--status-idle)}
+.machine-panel.MAINTENANCE{border-color:var(--status-maintenance)}
+.machine-panel.STOPPED    {border-color:var(--status-stopped)}
+.machine-panel:hover{transform:translateY(-6px) scale(1.015);box-shadow:0 18px 40px rgba(0,212,255,.28)}
+.machine-panel::before{content:'';position:absolute;top:0;left:0;width:100%;height:3px;background:currentColor;box-shadow:0 0 10px currentColor}
+.machine-panel.changed{animation:flashHighlight 1.4s ease-out, fadeInUp .5s cubic-bezier(.34,1.56,.64,1) both}
+.machine-header{background:rgba(0,0,0,.32);padding:.6rem .75rem;display:flex;justify-content:space-between;align-items:flex-start;border-bottom:1px solid rgba(0,212,255,.15);gap:.5rem}
+.machine-name{font-family:var(--font-primary);font-size:.9rem;font-weight:700;margin-bottom:.2rem;letter-spacing:.5px}
+.machine-process{font-size:.72rem;color:var(--text-secondary);font-weight:500}
+.status-indicator-large{display:flex;align-items:center;gap:.35rem;padding:.3rem .6rem;border-radius:var(--r-sm);font-size:.65rem;font-weight:700;font-family:var(--font-primary);letter-spacing:.8px;white-space:nowrap}
+.status-indicator-large.RUNNING    {background:rgba(0,255,136,.2);color:var(--status-running);border:1.5px solid var(--status-running)}
+.status-indicator-large.IDLE       {background:rgba(255,170,0,.2);color:var(--status-idle);border:1.5px solid var(--status-idle)}
+.status-indicator-large.MAINTENANCE{background:rgba(0,212,255,.2);color:var(--status-maintenance);border:1.5px solid var(--status-maintenance)}
+.status-indicator-large.STOPPED    {background:rgba(255,51,102,.2);color:var(--accent-danger);border:1.5px solid var(--accent-danger)}
+.status-pulse{width:6px;height:6px;border-radius:50%;background:currentColor;animation:pulse 2s infinite;box-shadow:0 0 8px currentColor}
+.machine-gauge-section{padding:.85rem .6rem .5rem;background:rgba(0,0,0,.18);display:flex;justify-content:center}
+.gauge-wrapper{position:relative;display:flex;flex-direction:column;align-items:center}
+.gauge-canvas{width:135px;height:135px;filter:drop-shadow(0 0 12px rgba(0,212,255,.3));transition:filter var(--t-med)}
+.machine-panel:hover .gauge-canvas{filter:drop-shadow(0 0 18px rgba(0,212,255,.5))}
+.gauge-center-text{position:absolute;top:50%;left:50%;transform:translate(-50%,-38%);text-align:center}
+.gauge-value-large{font-family:var(--font-primary);font-size:1.7rem;font-weight:900;line-height:1;text-shadow:0 0 16px rgba(0,212,255,.7)}
+.gauge-label-large{font-size:.56rem;color:var(--text-tertiary);text-transform:uppercase;letter-spacing:1.3px;margin-top:.25rem;font-weight:600}
+.quick-stats-bar{display:grid;grid-template-columns:repeat(3,1fr);gap:1px;background:rgba(0,212,255,.18);margin:0 .75rem;border-radius:var(--r-sm);overflow:hidden}
+.quick-stat-item{background:rgba(0,0,0,.4);padding:.45rem .3rem;text-align:center;transition:background var(--t-fast)}
+.quick-stat-item:hover{background:rgba(0,212,255,.12)}
+.quick-stat-label{font-size:.58rem;color:var(--text-tertiary);text-transform:uppercase;letter-spacing:.7px;margin-bottom:.18rem;font-weight:600}
+.quick-stat-value{font-family:var(--font-primary);font-size:.88rem;font-weight:700;color:var(--accent-primary)}
+.machine-details-section{padding:.65rem .75rem}
+.detail-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:.45rem;margin-bottom:.55rem}
+.detail-card{background:rgba(0,0,0,.3);border:1px solid var(--border);border-radius:var(--r-md);padding:.5rem .55rem;transition:all var(--t-fast);min-width:0}
+.detail-card:hover{border-color:var(--accent-primary);background:rgba(0,212,255,.05)}
+.detail-card-header{display:flex;align-items:center;gap:.45rem;margin-bottom:.28rem}
+.detail-icon{width:22px;height:22px;display:flex;align-items:center;justify-content:center;background:rgba(0,212,255,.18);border-radius:var(--r-sm);color:var(--accent-primary);font-size:.7rem;flex-shrink:0}
+.detail-card-label{font-size:.6rem;color:var(--text-tertiary);text-transform:uppercase;letter-spacing:.6px;font-weight:600}
+.detail-card-value{font-size:.78rem;color:var(--text-primary);font-weight:600;font-family:var(--font-primary);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.status-report-box{background:rgba(0,212,255,.07);border:1px solid rgba(0,212,255,.22);border-radius:var(--r-md);padding:.55rem .65rem;margin-bottom:.55rem;transition:all var(--t-med)}
+.status-report-box.from-sheet{border-color:rgba(0,255,136,.4);background:rgba(0,255,136,.07);box-shadow:0 0 12px rgba(0,255,136,.1)}
+.status-report-header{display:flex;align-items:center;gap:.45rem;margin-bottom:.32rem}
+.status-report-icon{width:24px;height:24px;display:flex;align-items:center;justify-content:center;background:rgba(0,212,255,.18);border-radius:var(--r-sm);color:var(--accent-primary);font-size:.75rem;flex-shrink:0}
+.status-report-box.from-sheet .status-report-icon{background:rgba(0,255,136,.18);color:var(--status-running)}
+.status-report-title{font-size:.65rem;color:var(--accent-primary);text-transform:uppercase;letter-spacing:.8px;font-weight:700}
+.status-report-box.from-sheet .status-report-title{color:var(--status-running)}
+.status-report-text{font-size:.8rem;color:var(--text-primary);line-height:1.5;padding-left:1.95rem;white-space:pre-wrap;font-style:italic}
+.status-report-badge{font-size:.55rem;color:var(--text-tertiary);padding:2px 6px;background:rgba(255,255,255,.05);border-radius:3px;margin-left:auto;white-space:nowrap;font-weight:600;letter-spacing:.5px}
+.status-report-box.from-sheet .status-report-badge{color:var(--status-running);background:rgba(0,255,136,.14)}
+.production-metrics-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:.45rem}
+.metric-card-enhanced{background:rgba(0,0,0,.38);border:1.5px solid;border-radius:var(--r-md);padding:.5rem .4rem;text-align:center;position:relative;overflow:hidden;transition:all var(--t-med)}
+.metric-card-enhanced::before{content:'';position:absolute;top:0;left:0;width:100%;height:2px;background:currentColor;box-shadow:0 0 6px currentColor}
+.metric-card-enhanced:hover{transform:translateY(-3px) scale(1.03);box-shadow:0 6px 14px rgba(0,0,0,.4)}
+.metric-card-enhanced.primary{border-color:var(--accent-primary)}
+.metric-card-enhanced.success{border-color:var(--status-running)}
+.metric-card-enhanced.warning{border-color:var(--accent-warning)}
+.metric-card-enhanced.danger {border-color:var(--accent-danger)}
+.metric-card-label{font-size:.6rem;color:var(--text-tertiary);text-transform:uppercase;letter-spacing:.7px;margin-bottom:.22rem;font-weight:600}
+.metric-card-value{font-family:var(--font-primary);font-size:1.08rem;font-weight:900}
+.metric-card-enhanced.primary .metric-card-value{color:var(--accent-primary)}
+.metric-card-enhanced.success .metric-card-value{color:var(--status-running);text-shadow:0 0 8px var(--status-running)}
+.metric-card-enhanced.warning .metric-card-value{color:var(--accent-warning);text-shadow:0 0 8px var(--accent-warning)}
+.metric-card-enhanced.danger  .metric-card-value{color:var(--accent-danger);text-shadow:0 0 8px var(--accent-danger)}
+.metric-card-subtitle{font-size:.58rem;color:var(--text-tertiary);margin-top:.15rem;text-transform:uppercase;font-weight:600}
+/* ============================================================
+   CHARTS
+   ============================================================ */
+.charts-section{display:grid;grid-template-columns:repeat(2,1fr);gap:.7rem}
+.chart-card{min-height:230px}
+.chart-card canvas{max-height:175px}
+/* ============================================================
+   RIGHT SIDEBAR
+   ============================================================ */
+.right-sidebar{display:flex;flex-direction:column;gap:.7rem}
+.alert-count{background:var(--accent-danger);color:#fff;padding:.12rem .45rem;border-radius:8px;font-size:.65rem;min-width:20px;text-align:center;animation:pulse 2s infinite;font-weight:700;font-family:var(--font-primary)}
+.alerts-container{max-height:260px;overflow-y:auto;display:flex;flex-direction:column;gap:.4rem;padding-right:2px}
+.alerts-container::-webkit-scrollbar{width:5px}
+.alerts-container::-webkit-scrollbar-track{background:rgba(0,0,0,.2);border-radius:3px}
+.alerts-container::-webkit-scrollbar-thumb{background:var(--accent-primary);border-radius:3px;box-shadow:0 0 4px var(--accent-primary)}
+.alert-item{padding:.55rem .65rem;background:rgba(0,0,0,.32);border-left:2.5px solid;border-radius:var(--r-md);font-size:.76rem;animation:slideInRight .35s ease-out both;transition:transform var(--t-fast),background var(--t-fast)}
+.alert-item:hover{transform:translateX(-3px);background:rgba(0,0,0,.45)}
+.alert-item.critical{border-color:var(--accent-danger);background:rgba(255,51,102,.1)}
+.alert-item.warning {border-color:var(--accent-warning);background:rgba(255,170,0,.1)}
+.alert-item.info    {border-color:var(--accent-primary);background:rgba(0,212,255,.1)}
+.alert-item.critical.blink{animation:blink 1.2s infinite, slideInRight .35s ease-out both}
+.alert-header{display:flex;align-items:center;gap:.4rem;margin-bottom:.28rem}
+.alert-icon{font-size:.88rem}
+.alert-title{flex:1;font-weight:700;font-size:.8rem}
+.alert-time{font-size:.65rem;color:var(--text-tertiary);white-space:nowrap}
+.alert-message{font-size:.73rem;color:var(--text-secondary);line-height:1.4}
+.feed-container{max-height:180px;overflow-y:auto;display:flex;flex-direction:column;gap:.35rem;padding-right:2px}
+.feed-container::-webkit-scrollbar{width:5px}
+.feed-container::-webkit-scrollbar-thumb{background:var(--accent-secondary);border-radius:3px}
+.feed-item{padding:.45rem .55rem;background:rgba(0,0,0,.32);border-radius:var(--r-md);border-left:2px solid var(--accent-secondary);animation:slideInRight .35s ease-out both}
+.feed-item-time{color:var(--text-tertiary);font-size:.66rem;margin-bottom:.18rem;font-weight:600}
+.feed-item-text{color:var(--text-primary);font-size:.74rem;line-height:1.4}
+.info-item{display:flex;justify-content:space-between;align-items:center;padding:.5rem 0;border-bottom:1px solid rgba(0,212,255,.09);font-size:.78rem}
+.info-item:last-child{border-bottom:none}
+.info-label{color:var(--text-tertiary);font-weight:500}
+.info-value{color:var(--text-primary);font-weight:600;font-family:var(--font-primary);font-size:.75rem}
+.status-indicator{display:flex;align-items:center;gap:.45rem}
+.pulse-dot{width:8px;height:8px;background:var(--status-running);border-radius:50%;animation:pulse 2s infinite;box-shadow:0 0 8px var(--status-running)}
+.countdown-bar{height:4px;background:rgba(0,212,255,.1);border-radius:2px;overflow:hidden;margin-top:.5rem}
+.countdown-fill{height:100%;background:linear-gradient(90deg,var(--accent-primary),var(--accent-secondary));transition:width .9s linear;width:100%;box-shadow:0 0 6px var(--accent-primary)}
+/* ============================================================
+   MODAL
+   ============================================================ */
+.modal{display:none;position:fixed;inset:0;background:rgba(0,0,0,.82);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);z-index:1000;align-items:center;justify-content:center;padding:1rem}
+.modal.active{display:flex;animation:fadeInUp .35s ease-out}
+.modal-content{width:100%;max-width:860px;max-height:88vh;overflow-y:auto;animation:fadeInUp .4s cubic-bezier(.34,1.56,.64,1)}
+.modal-header{display:flex;justify-content:space-between;align-items:center;margin-bottom:1.25rem;padding-bottom:.85rem;border-bottom:1px solid var(--border)}
+.modal-header h2{font-family:var(--font-primary);display:flex;align-items:center;gap:.65rem;color:var(--accent-primary);font-size:1.05rem;letter-spacing:1px}
+.close-btn{background:rgba(255,51,102,.15);border:1px solid var(--accent-danger);color:var(--accent-danger);width:34px;height:34px;border-radius:var(--r-md);display:flex;align-items:center;justify-content:center;cursor:pointer;transition:all var(--t-fast)}
+.close-btn:hover{background:rgba(255,51,102,.3);transform:scale(1.1) rotate(90deg)}
+.modal-body{display:flex;flex-direction:column;gap:1.4rem}
+.export-actions h3,.archive-history h3{font-family:var(--font-primary);color:var(--accent-primary);margin-bottom:.85rem;font-size:.88rem;letter-spacing:1px}
+.action-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(155px,1fr));gap:.8rem}
+.export-action-btn{
+  display:flex;flex-direction:column;align-items:center;gap:.6rem;
+  padding:1.1rem .8rem;background:rgba(0,0,0,.3);
+  border:1px solid var(--border);border-radius:var(--r-lg);
+  color:var(--text-primary);font-family:var(--font-body);font-size:.82rem;font-weight:600;
+  cursor:pointer;transition:all var(--t-med);
+  position:relative;overflow:hidden;
+}
+.export-action-btn:hover{background:rgba(0,212,255,.15);border-color:var(--accent-primary);transform:translateY(-4px);box-shadow:0 10px 20px rgba(0,212,255,.2)}
+.export-action-btn:active{transform:translateY(-1px) scale(.98)}
+.export-action-btn i{font-size:1.6rem;color:var(--accent-primary);transition:transform var(--t-fast)}
+.export-action-btn:hover i{transform:scale(1.15)}
+.export-action-btn .ripple{position:absolute;border-radius:50%;background:rgba(0,212,255,.4);transform:scale(0);animation:ripple .6s linear;pointer-events:none}
+.export-action-btn.success-flash{
+  border-color:var(--status-running)!important;
+  background:rgba(0,255,136,.12)!important;
+  box-shadow:0 0 20px rgba(0,255,136,.4)!important;
+  animation:successPulse .8s ease-out;
+}
+@keyframes successPulse{
+  0%   {box-shadow:0 0 0 0 rgba(0,255,136,.7)}
+  100% {box-shadow:0 0 0 14px rgba(0,255,136,0)}
+}
+.archive-list{max-height:240px;overflow-y:auto;display:flex;flex-direction:column;gap:.55rem}
+.archive-item{padding:.85rem;background:rgba(0,0,0,.3);border:1px solid var(--border);border-radius:var(--r-md);display:flex;justify-content:space-between;align-items:center;transition:border-color var(--t-fast)}
+.archive-item:hover{border-color:var(--border-hover)}
+.archive-name{font-weight:700;margin-bottom:.18rem;font-size:.84rem;font-family:var(--font-primary)}
+.archive-date{font-size:.72rem;color:var(--text-tertiary)}
+.archive-download{background:rgba(0,212,255,.15);border:1px solid var(--accent-primary);color:var(--accent-primary);padding:.4rem .85rem;border-radius:var(--r-md);cursor:pointer;font-size:.75rem;font-weight:600;transition:all var(--t-fast)}
+.archive-download:hover{background:rgba(0,212,255,.3);transform:translateY(-2px)}
+/* ============================================================
+   TOAST NOTIFICATIONS
+   ============================================================ */
+.toast-container{position:fixed;top:70px;right:1rem;z-index:2000;display:flex;flex-direction:column;gap:.5rem;pointer-events:none}
+.toast{
+  pointer-events:auto;
+  min-width:260px;max-width:380px;
+  background:linear-gradient(135deg,rgba(20,26,46,.95),rgba(10,14,28,.95));
+  backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);
+  border:1px solid var(--border);border-left:4px solid var(--accent-primary);
+  border-radius:var(--r-lg);padding:.85rem 1rem;
+  display:flex;align-items:center;gap:.7rem;
+  box-shadow:0 10px 36px rgba(0,0,0,.5);
+  animation:toastSlide .5s cubic-bezier(.34,1.56,.64,1);
+}
+.toast.success{border-left-color:var(--status-running);box-shadow:0 10px 36px rgba(0,0,0,.5), 0 0 16px rgba(0,255,136,.2)}
+.toast.error  {border-left-color:var(--accent-danger);box-shadow:0 10px 36px rgba(0,0,0,.5), 0 0 16px rgba(255,51,102,.2);animation:toastSlide .5s cubic-bezier(.34,1.56,.64,1),shake .5s ease-out .5s}
+.toast.warning{border-left-color:var(--accent-warning)}
+.toast.info   {border-left-color:var(--accent-primary)}
+.toast.exiting{animation:toastExit .4s ease-in forwards}
+.toast-icon{width:36px;height:36px;border-radius:50%;display:flex;align-items:center;justify-content:center;flex-shrink:0;font-size:1rem}
+.toast.success .toast-icon{background:rgba(0,255,136,.18);color:var(--status-running);animation:successCheck .5s cubic-bezier(.34,1.56,.64,1)}
+.toast.error   .toast-icon{background:rgba(255,51,102,.18);color:var(--accent-danger)}
+.toast.warning .toast-icon{background:rgba(255,170,0,.18);color:var(--accent-warning)}
+.toast.info    .toast-icon{background:rgba(0,212,255,.18);color:var(--accent-primary)}
+.toast-content{flex:1;min-width:0}
+.toast-title{font-family:var(--font-primary);font-size:.78rem;font-weight:700;color:var(--text-primary);letter-spacing:.5px;margin-bottom:.1rem}
+.toast-msg{font-size:.73rem;color:var(--text-secondary);line-height:1.35}
+.toast-close{background:transparent;border:none;color:var(--text-tertiary);cursor:pointer;font-size:.85rem;padding:.25rem;transition:color var(--t-fast)}
+.toast-close:hover{color:var(--text-primary)}
+/* ============================================================
+   SKELETON LOADERS
+   ============================================================ */
+.skeleton{background:linear-gradient(90deg,rgba(0,212,255,.06) 0%,rgba(0,212,255,.12) 50%,rgba(0,212,255,.06) 100%);background-size:200% 100%;animation:skeletonShimmer 1.4s ease-in-out infinite;border-radius:var(--r-sm)}
+@keyframes skeletonShimmer{0%{background-position:200% 0}100%{background-position:-200% 0}}
+.skeleton-panel{height:380px;border-radius:var(--r-xl);border:1px solid var(--border)}
+/* ============================================================
+   RESPONSIVE
+   ============================================================ */
+@media (max-width:1500px){.kpi-section{grid-template-columns:repeat(3,1fr)}.charts-section{grid-template-columns:1fr}}
+@media (max-width:1200px){.main-grid{grid-template-columns:220px 1fr}.right-sidebar{grid-column:1/-1;display:grid;grid-template-columns:repeat(3,1fr);gap:.6rem}}
+@media (max-width:900px){.main-grid{grid-template-columns:1fr}.left-sidebar{display:grid;grid-template-columns:repeat(2,1fr);gap:.6rem}.right-sidebar{grid-template-columns:1fr}.kpi-section{grid-template-columns:repeat(3,1fr)}}
+@media (max-width:600px){.kpi-section{grid-template-columns:repeat(2,1fr)}.machine-grid{grid-template-columns:1fr}.left-sidebar{grid-template-columns:1fr}.filter-section{flex-direction:column;align-items:stretch}.logo-section h1{font-size:.85rem;letter-spacing:1.5px}.top-navbar{padding:.5rem .75rem}.datetime-display{display:none}.toast{min-width:auto;max-width:calc(100vw - 2rem)}}
+.hidden{display:none!important}
+</style>
+</head>
+<body>
+<div id="loadingScreen" class="loading-screen">
+  <div class="loading-content">
+    <div class="loading-spinner"></div>
+    <h2>INITIALIZING FACTORY MONITORING</h2>
+    <p>Connecting to data source…</p>
+    <div class="loading-bar"><div class="loading-progress"></div></div>
+  </div>
+</div>
+<!-- Toast notifications -->
+<div class="toast-container" id="toastContainer"></div>
+<div id="mainDashboard" class="dashboard-container">
+  <header class="top-navbar">
+    <div class="logo-section">
+      <i class="fas fa-industry"></i>
+      <h1>GPMS Glades Production Monitoring-LABELING Dept</h1>
+    </div>
+    <div class="navbar-right">
+      <div class="datetime-display">
+        <div class="date-display" id="currentDate"></div>
+        <div class="time-display" id="currentTime"></div>
+      </div>
+      <button class="icon-btn" id="forceRefreshBtn" title="Refresh now (R)"><i class="fas fa-bolt"></i></button>
+      <button class="icon-btn" id="fullscreenBtn" title="Fullscreen (F)"><i class="fas fa-expand"></i></button>
+      <button class="icon-btn" id="exportBtn" title="Export Center (E)"><i class="fas fa-download"></i></button>
+      <button class="icon-btn" id="refreshToggle" title="Auto-refresh ON"><i class="fas fa-sync-alt rotating"></i></button>
+    </div>
+  </header>
+  <div class="main-grid">
+    <aside class="left-sidebar">
+      <div class="glass-card">
+        <div class="card-header"><i class="fas fa-desktop"></i><h3>MACHINE MONITORING</h3></div>
+        <div class="card-body">
+          <nav class="navigation-menu">
+            <a href="index.html" class="nav-btn"><i class="fas fa-chart-pie"></i> SUMMARY PRODUCTION</a>
+            <a href="Smart Factory Control_EXTRUSION.html" class="nav-btn"><i class="fas fa-microchip"></i> EXTRUSION MACHINE</a>
+            <a href="Smart Factory Control_ICM.html" class="nav-btn"><i class="fas fa-microchip"></i> ICM MACHINE</a>
+            <a href="Smart Factory Control_ICM_THERMO.html" class="nav-btn"><i class="fas fa-microchip"></i> ICM THERMO MACHINE</a>
+            <a href="Smart Factory Control_INJECTION.html" class="nav-btn"><i class="fas fa-microchip"></i> INJECTION MACHINE</a>
+            <a href="Smart Factory Control_LABELING.html" class="nav-btn"><i class="fas fa-microchip"></i> LABELING MACHINE</a>
+            <a href="Smart Factory Control_PRINTING.html" class="nav-btn"><i class="fas fa-microchip"></i> PRINTING MACHINE</a>
+            <a href="Smart Factory Control_RECYCLING.html" class="nav-btn"><i class="fas fa-microchip"></i> RECYCLING MACHINE</a>
+          </nav>
+        </div>
+      </div>
+      <div class="glass-card">
+        <div class="card-header"><i class="fas fa-user-clock"></i><h3>ATTENDANCE MONITOR</h3></div>
+        <div class="card-body">
+          <div class="attendance-overview">
+            <div class="attendance-stat-card planned"><div class="attendance-stat-icon"><i class="fas fa-users-cog"></i></div><div class="attendance-stat-label">Planned</div><div class="attendance-stat-value" id="plannedManpower">0</div></div>
+            <div class="attendance-stat-card present"><div class="attendance-stat-icon"><i class="fas fa-user-check"></i></div><div class="attendance-stat-label">Present</div><div class="attendance-stat-value" id="actualManpower">0</div></div>
+            <div class="attendance-stat-card absent"><div class="attendance-stat-icon"><i class="fas fa-user-times"></i></div><div class="attendance-stat-label">Absent</div><div class="attendance-stat-value" id="absentManpower">0</div></div>
+          </div>
+          <div class="attendance-visual-section"><div class="attendance-chart-container"><canvas id="attendanceDonutChart"></canvas></div></div>
+          <div class="attendance-rate-display">
+            <div class="attendance-rate-label">Attendance Rate</div>
+            <div class="attendance-rate-value" id="attendanceRate">0%</div>
+            <div class="attendance-progress-bar"><div class="attendance-progress-fill" id="attendanceProgress"></div></div>
+          </div>
+        </div>
+      </div>
+      <div class="glass-card">
+        <div class="card-header"><i class="fas fa-server"></i><h3>MACHINE STATUS</h3></div>
+        <div class="card-body">
+          <div class="machine-status-grid">
+            <div class="machine-status-card running"><div class="machine-status-icon-wrapper"><i class="fas fa-play-circle machine-status-icon"></i></div><div class="machine-status-info"><div class="machine-status-label">Running</div><div class="machine-status-count" id="runningCount">0</div><div class="machine-status-percentage" id="runningPercentage">0%</div></div></div>
+            <div class="machine-status-card idle"><div class="machine-status-icon-wrapper"><i class="fas fa-pause-circle machine-status-icon"></i></div><div class="machine-status-info"><div class="machine-status-label">Idle</div><div class="machine-status-count" id="idleCount">0</div><div class="machine-status-percentage" id="idlePercentage">0%</div></div></div>
+            <div class="machine-status-card maintenance"><div class="machine-status-icon-wrapper"><i class="fas fa-tools machine-status-icon"></i></div><div class="machine-status-info"><div class="machine-status-label">Maint.</div><div class="machine-status-count" id="maintenanceCount">0</div><div class="machine-status-percentage" id="maintenancePercentage">0%</div></div></div>
+            <div class="machine-status-card stopped"><div class="machine-status-icon-wrapper"><i class="fas fa-stop-circle machine-status-icon"></i></div><div class="machine-status-info"><div class="machine-status-label">Stopped</div><div class="machine-status-count" id="stoppedCount">0</div><div class="machine-status-percentage" id="stoppedPercentage">0%</div></div></div>
+          </div>
+          <div class="status-distribution-section"><div class="status-distribution-chart"><canvas id="statusDistributionChart"></canvas></div></div>
+        </div>
+      </div>
+    </aside>
+    <main class="main-content">
+      <section class="kpi-section">
+        <div class="kpi-card" style="animation-delay:.05s"><div class="kpi-icon"><i class="fas fa-boxes"></i></div><div class="kpi-label">Total Output</div><div class="kpi-value" id="totalOutput">0</div><div class="kpi-trend positive"><span id="outputTrend">—</span></div><div class="kpi-sparkline"><canvas id="outputSparkline"></canvas></div></div>
+        <div class="kpi-card" style="animation-delay:.1s" ><div class="kpi-icon"><i class="fas fa-chart-line"></i></div><div class="kpi-label">Avg Efficiency</div><div class="kpi-value" id="avgEfficiency">0%</div><div class="kpi-trend positive"><span id="efficiencyTrend">—</span></div><div class="kpi-sparkline"><canvas id="efficiencySparkline"></canvas></div></div>
+        <div class="kpi-card" style="animation-delay:.15s"><div class="kpi-icon"><i class="fas fa-award"></i></div><div class="kpi-label">Overall Hit Rate</div><div class="kpi-value" id="qualityRate">0%</div><div class="kpi-trend positive"><span id="qualityTrend">—</span></div><div class="kpi-sparkline"><canvas id="qualitySparkline"></canvas></div></div>
+        <div class="kpi-card" style="animation-delay:.2s" ><div class="kpi-icon"><i class="fas fa-balance-scale"></i></div><div class="kpi-label">Variance</div><div class="kpi-value" id="totalDowntime">0</div><div class="kpi-trend"><span id="downtimeTrend">—</span></div><div class="kpi-sparkline"><canvas id="downtimeSparkline"></canvas></div></div>
+        <div class="kpi-card" style="animation-delay:.25s"><div class="kpi-icon"><i class="fas fa-cog"></i></div><div class="kpi-label">Active Machines</div><div class="kpi-value" id="activeMachines">0</div><div class="kpi-trend"><span id="totalMachines">of 0</span></div><div class="kpi-sparkline"><canvas id="machinesSparkline"></canvas></div></div>
+        <div class="kpi-card" style="animation-delay:.3s" ><div class="kpi-icon"><i class="fas fa-brain"></i></div><div class="kpi-label">AI Risk Score</div><div class="kpi-value" id="aiRiskScore">0</div><div class="kpi-trend"><span class="risk-level" id="riskLevel">LOW</span></div><div class="kpi-sparkline"><canvas id="riskSparkline"></canvas></div></div>
+      </section>
+      <section class="filter-section">
+        <div class="search-box"><i class="fas fa-search"></i><input type="text" id="machineSearch" placeholder="Search name, plant, status or report…"><span class="kbd">/</span></div>
+        <div class="filter-buttons">
+          <button class="filter-btn active" data-filter="all">All</button>
+          <button class="filter-btn" data-filter="RUNNING">Running</button>
+          <button class="filter-btn" data-filter="IDLE">Idle</button>
+          <button class="filter-btn" data-filter="MAINTENANCE">Maint.</button>
+          <button class="filter-btn" data-filter="STOPPED">Stopped</button>
+        </div>
+        <span class="machine-count-pill"><b id="visibleCount">0</b> shown</span>
+      </section>
+      <section class="machine-grid" id="machineGrid"></section>
+      <section class="charts-section">
+        <div class="glass-card chart-card"><div class="card-header"><i class="fas fa-chart-area"></i><h3>PLAN VS ACTUAL OUTPUT</h3></div><div class="card-body"><canvas id="outputTrendChart"></canvas></div></div>
+        <div class="glass-card chart-card"><div class="card-header"><i class="fas fa-chart-bar"></i><h3>MACHINE HIT RATE (TOP 10)</h3></div><div class="card-body"><canvas id="performanceChart"></canvas></div></div>
+        <div class="glass-card chart-card"><div class="card-header"><i class="fas fa-chart-line"></i><h3>HOURLY OUTPUT (ALL MACHINES)</h3></div><div class="card-body"><canvas id="efficiencyTrendChart"></canvas></div></div>
+        <div class="glass-card chart-card"><div class="card-header"><i class="fas fa-chart-bar"></i><h3>VARIANCE BY MACHINE</h3></div><div class="card-body"><canvas id="downtimeChart"></canvas></div></div>
+      </section>
+    </main>
+    <aside class="right-sidebar">
+      <div class="glass-card">
+        <div class="card-header"><i class="fas fa-bell"></i><h3>ALERTS</h3><span class="alert-count" id="alertCount">0</span></div>
+        <div class="card-body"><div class="alerts-container" id="alertsContainer"></div></div>
+      </div>
+      <div class="glass-card">
+        <div class="card-header"><i class="fas fa-rss"></i><h3>PRODUCTION FEED</h3></div>
+        <div class="card-body"><div class="feed-container" id="productionFeed"></div></div>
+      </div>
+      <div class="glass-card">
+        <div class="card-header"><i class="fas fa-info-circle"></i><h3>SYSTEM STATUS</h3></div>
+        <div class="card-body">
+          <div class="info-item"><span class="info-label">Source:</span><span class="info-value">Google Sheets</span></div>
+          <div class="info-item"><span class="info-label">Refresh:</span><span class="info-value" id="refreshRateLabel">3 min (auto)</span></div>
+          <div class="info-item"><span class="info-label">Next fetch:</span><span class="info-value" id="nextFetch">—</span></div>
+          <div class="countdown-bar"><div class="countdown-fill" id="countdownFill"></div></div>
+          <div class="info-item"><span class="info-label">Updates:</span><span class="info-value" id="updateCount">0</span></div>
+          <div class="info-item"><span class="info-label">Latency:</span><span class="info-value" id="fetchLatency">— ms</span></div>
+          <div class="info-item"><span class="info-label">Last Sync:</span><span class="info-value" id="lastSync">--:--:--</span></div>
+          <div class="info-item"><span class="info-label">Connection:</span><span class="info-value status-indicator"><span class="pulse-dot"></span><span id="connectionStatus">Connecting…</span></span></div>
+        </div>
+      </div>
+    </aside>
+  </div>
+</div>
+<div id="exportModal" class="modal">
+  <div class="modal-content glass-card">
+    <div class="modal-header"><h2><i class="fas fa-download"></i> EXPORT &amp; ARCHIVE CENTER</h2><button class="close-btn" id="closeExportModal" title="Close (Esc)"><i class="fas fa-times"></i></button></div>
+    <div class="modal-body">
+      <div class="export-actions">
+        <h3>Export Actions</h3>
+        <div class="action-grid">
+          <button class="export-action-btn" id="exportCSV"><i class="fas fa-file-csv"></i><span>Export CSV</span></button>
+          <button class="export-action-btn" id="exportJSON"><i class="fas fa-file-code"></i><span>Export JSON</span></button>
+          <button class="export-action-btn" id="archiveData"><i class="fas fa-archive"></i><span>Archive Snapshot</span></button>
+          <button class="export-action-btn" id="retrieveArchive"><i class="fas fa-database"></i><span>View Archives</span></button>
+          <button class="export-action-btn" id="exportProduction"><i class="fas fa-industry"></i><span>Production Report</span></button>
+          <button class="export-action-btn" id="exportAttendance"><i class="fas fa-users"></i><span>Attendance Report</span></button>
+        </div>
+      </div>
+      <div class="archive-history"><h3>Recent Archives</h3><div class="archive-list" id="archiveList"></div></div>
+    </div>
+  </div>
+</div>
+<script>
+/* ============================================================
+   SMART FACTORY DASHBOARD — Extrusion Department
+   Source : published Google Sheet CSV
+   Refresh: every 3 minutes (auto)
+   ============================================================ */
+const API = 'https://docs.google.com/spreadsheets/d/1alVewlKxcjXxP2xX7WjY-tF3Ofee_KQaguRZcER7moM/gviz/tq?tqx=out:csv&gid=546737814';
+const CONFIG = {
+  DATA_URL:         API,
+  REFRESH_INTERVAL: 3  *60*  1000,
+  CLOCK_INTERVAL:   1000,
+  COUNTDOWN_TICK:   1000,
+  MAX_ALERTS:       50,
+  MAX_FEED_ITEMS:   100,
+  ARCHIVE_PREFIX:   'factory_archive_',
+  FETCH_TIMEOUT:    15000,
+  HIT_RATE_CAP:     999.9,
+  TOAST_DURATION:   3500
+};
+const HOURS_A = ['7:00 am','8:00 am','9:00 am','10:00 am','11:00 am','12:00 pm','1:00 pm','2:00 pm','3:00 pm','4:00 pm','5:00 pm','6:00 am'];
+const HOURS_B = ['7:00 pm','8:00 pm','9:00 pm','10:00 pm','11:00 pm','12:00 am','1:00 am','2:00 am','3:00 am','4:00 am','5:00 am','6:00 am'];
+const ALL_HOURS = [...HOURS_A, ...HOURS_B];
+const state = {
+  rawCSV: '', rows: [], machines: [],
+  attendanceData: { planned:0, actual:0, absent:0, rate:0 },
+  kpis: { totalOutput:0, planOutput:0, avgEfficiency:0, qualityRate:0, totalDowntime:0, activeMachines:0, totalMachines:0, aiRiskScore:0 },
+  prevKpis: null,
+  hourlyTotals: new Array(24).fill(0),
+  alerts: [], productionFeed: [], charts: {},
+  autoRefresh: true, currentFilter: 'all', historicalData: {},
+  machineFingerprints: {}
+};
+/* ============================================================
+   UTILITIES
+   ============================================================ */
+function cleanText(v){
+  if (v == null) return '';
+  return String(v)
+    .replace(/[\u200B-\u200F\u202A-\u202E\uFEFF]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+function num(v){
+  const s = cleanText(v);
+  if (!s) return null;
+  if (/^#(DIV\/0|REF|NAME|VALUE|N\/A|NUM|NULL)/i.test(s)) return null;
+  if (s === '-') return null;
+  if (s.endsWith('%')){ const f = parseFloat(s); return isNaN(f) ? null : f / 100; }
+  const cleaned = s.replace(/,(?=\d{3}\b)/g, '');
+  const n = Number(cleaned);
+  return isNaN(n) ? null : n;
+}
+function fmt(n, decimals = 0){
+  if (n == null || isNaN(n)) return '0';
+  if (Math.abs(n) >= 1e6) return (n/1e6).toFixed(1) + 'M';
+  return Number(n).toLocaleString('en-US', { maximumFractionDigits: decimals });
+}
+function pct(n, decimals = 1){
+  if (n == null || isNaN(n)) return '0%';
+  return Number(n).toFixed(decimals) + '%';
+}
+function escapeHTML(str){
+  return String(str ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+function todayDDMMYYYY(){
+  const d = new Date();
+  const pad = n => String(n).padStart(2, '0');
+  return `${pad(d.getDate())}/${pad(d.getMonth()+1)}/${d.getFullYear()}`;
+}
+
+/* ============================================================
+   DEBOUNCE UTILITY (for performance)
+   ============================================================ */
+function debounce(fn, delay = 150) {
+  let timeoutId;
+  return function(...args) {
+    clearTimeout(timeoutId);
+    timeoutId = setTimeout(() => fn.apply(this, args), delay);
+  };
+}
+/* ============================================================
+   TOAST NOTIFICATIONS
+   ============================================================ */
+const Toast = {
+  show(type, title, msg, duration){
+    const container = document.getElementById('toastContainer');
+    if (!container) return;
+    const icons = { success:'fa-check-circle', error:'fa-exclamation-circle', warning:'fa-exclamation-triangle', info:'fa-info-circle' };
+    const t = document.createElement('div');
+    t.className = `toast ${type}`;
+    t.innerHTML = `
+      <div class="toast-icon"><i class="fas ${icons[type] || icons.info}"></i></div>
+      <div class="toast-content">
+        <div class="toast-title">${escapeHTML(title)}</div>
+        <div class="toast-msg">${escapeHTML(msg)}</div>
+      </div>
+      <button class="toast-close" aria-label="Close"><i class="fas fa-times"></i></button>`;
+    container.appendChild(t);
+    const close = () => {
+      t.classList.add('exiting');
+      setTimeout(() => t.remove(), 400);
+    };
+    t.querySelector('.toast-close').addEventListener('click', close);
+    setTimeout(close, duration || CONFIG.TOAST_DURATION);
+    return t;
+  },
+  success(title, msg, d){ return this.show('success', title, msg, d); },
+  error  (title, msg, d){ return this.show('error',   title, msg, d); },
+  warning(title, msg, d){ return this.show('warning', title, msg, d); },
+  info   (title, msg, d){ return this.show('info',    title, msg, d); }
+};
+/* ============================================================
+   RIPPLE EFFECT (delegated, free on any .icon-btn / .export-action-btn)
+   ============================================================ */
+function attachRipple(el){
+  el.addEventListener('click', function(e){
+    const rect = this.getBoundingClientRect();
+    const size = Math.max(rect.width, rect.height);
+    const r = document.createElement('span');
+    r.className = 'ripple';
+    r.style.width = r.style.height = size + 'px';
+    r.style.left = (e.clientX - rect.left - size/2) + 'px';
+    r.style.top  = (e.clientY - rect.top  - size/2) + 'px';
+    this.appendChild(r);
+    setTimeout(() => r.remove(), 600);
+  });
+}
+/* ============================================================
+   CSV PARSER (RFC-4180 ish)
+   ============================================================ */
+function parseCSV(text){
+  const rows = []; let row = []; let field = ''; let i = 0; let inQ = false;
+  while (i < text.length){
+    const c = text[i];
+    if (inQ){
+      if (c === '"' && text[i+1] === '"'){ field += '"'; i += 2; continue; }
+      if (c === '"'){ inQ = false; i++; continue; }
+      field += c; i++; continue;
+    }
+    if (c === '"'){ inQ = true; i++; continue; }
+    if (c === ','){ row.push(field); field = ''; i++; continue; }
+    if (c === '\r'){ i++; continue; }
+    if (c === '\n'){ row.push(field); rows.push(row); row = []; field = ''; i++; continue; }
+    field += c; i++;
+  }
+  if (field.length || row.length){ row.push(field); rows.push(row); }
+  return rows;
+}
+/* ============================================================
+   SMART STATUS DETECTOR — 3 tiers
+   ============================================================ */
+function detectStatus(rawStatus, dates, totals){
+  const s = cleanText(rawStatus).toUpperCase();
+  if (s){
+    if (s.includes('MAINT'))                                                 return 'MAINTENANCE';
+    if (s.includes('SHUT') || s.includes('SHOUT') || s.includes('STOP') ||
+        s.includes('DOWN') || s === 'OFF')                                   return 'STOPPED';
+    if (s.includes('OPER') || s.includes('RUN') || s === 'ON' ||
+        s.includes('ACTIVE'))                                                return 'RUNNING';
+    if (s.includes('IDLE') || s.includes('WAIT') || s.includes('STAND'))     return 'IDLE';
+  }
+  const today = todayDDMMYYYY();
+  if (dates){
+    const isToday = d => d && d.trim() === today;
+    if (isToday(dates.maintenance) && !isToday(dates.operational)) return 'MAINTENANCE';
+    if (isToday(dates.idle)        && !isToday(dates.operational)) return 'IDLE';
+    if (isToday(dates.operational))
+      return (totals && totals.actual > 0) ? 'RUNNING' : 'IDLE';
+  }
+  if (totals && totals.actual > 0) return 'RUNNING';
+  return 'IDLE';
+}
+/* ============================================================
+   ADAPTER — CSV → machine objects
+   ============================================================ */
+function adaptRows(rows){
+  if (!rows || rows.length < 8){
+    return { machines: [], attendance:{planned:0,actual:0,absent:0,rate:0}, hourlyTotals: new Array(24).fill(0) };
+  }
+  let headerIdx = -1;
+  for (let r = 0; r < Math.min(rows.length, 20); r++){
+    if (rows[r].includes('7:00 am') && rows[r].includes('Machine Status')){ headerIdx = r; break; }
+  }
+  if (headerIdx === -1) headerIdx = 6;
+  const header = rows[headerIdx];
+
+  // Robust column finder (case-insensitive, trimmed)
+  const findCol = (name) => {
+    const target = cleanText(name).toUpperCase();
+    for (let i = 0; i < header.length; i++) {
+      if (cleanText(header[i]).toUpperCase() === target) return i;
+    }
+    return -1;
+  };
+
+  const colIdx = (name) => findCol(name);
+  const cShiftA = colIdx('Shift A');
+  const cShiftB = colIdx('Shift B');
+  // Use positional columns relative to Shift A/B totals (robust to duplicate hour labels like "6:00 am")
+  const cA = cShiftA >= 0 ? Array.from({length: 12}, (_, k) => cShiftA - 12 + k) : new Array(12).fill(-1);
+  const cB = cShiftB >= 0 ? Array.from({length: 12}, (_, k) => cShiftB - 12 + k) : new Array(12).fill(-1);
+  const cLoc    = colIdx('Machine Location');
+  const cStatus = colIdx('Machine Status');
+  const cReport = colIdx('Machine Status Report');
+  const cLog    = colIdx('Machine log time');
+  const cOp     = colIdx('OPERATIONAL');
+  const cMt     = colIdx('MAINTENACE');
+  const cIdle   = colIdx('IDLE');
+  /* ── ATTENDANCE ─── */
+  const attendance = { planned: 0, actual: 0, absent: 0, rate: 0 };
+  for (let r = 0; r < headerIdx; r++){
+    const row = rows[r];
+    const lbl = cleanText(row[1]).toLowerCase();
+    const a = num(row[2]) || 0, b = num(row[3]) || 0, t = num(row[4]);
+    const total = t != null ? t : (a + b);
+    if      (lbl.includes('actual present')) attendance.actual  = total;
+    else if (lbl.includes('absent'))         attendance.absent  = total;
+    else if (lbl.includes('planned'))        attendance.planned = total;
+  }
+  if (!attendance.planned) attendance.planned = attendance.actual + attendance.absent;
+  attendance.rate = attendance.planned > 0 ? Math.round(attendance.actual / attendance.planned * 100) : 0;
+  /* ── MACHINES ─── */
+  const machines = [];
+  const hourlyTotals = new Array(24).fill(0);
+  let i = headerIdx + 1;
+  while (i < rows.length){
+    const r = rows[i];
+    const first = cleanText(r[0]);
+    if (/^MACHINE\s/i.test(first)){
+      const name = first.toUpperCase();
+      let prod = null, plan = null, hit = null;
+      for (let k = i; k < Math.min(i + 5, rows.length); k++){
+        const rowk0 = cleanText(rows[k][0] || "");
+        if (k > i && /^MACHINE\s/i.test(rowk0)) break;
+        const lbl = cleanText((rows[k] && rows[k][1]) || "").toUpperCase();
+        if      (lbl.includes('ACTUAL PRODUCTION')) prod = rows[k];
+        else if (lbl.includes('ACTUAL PLAN'))       plan = rows[k];
+        else if (lbl.includes('HIT RATE'))          hit  = rows[k];
+        if (k > i && /^MACHINE\s/i.test(cleanText(rows[k][0]))) break;
+      }
+      const hourlyAct = ALL_HOURS.map((_, idx) => {
+        const c = idx < 12 ? cA[idx] : cB[idx - 12];
+        if (c < 0 || !prod) return 0;
+        return num(prod[c]) || 0;
+      });
+      hourlyAct.forEach((v, k) => { hourlyTotals[k] += v; });
+      const sumA = hourlyAct.slice(0, 12).reduce((s,v)=>s+v, 0);
+      const sumB = hourlyAct.slice(12).reduce((s,v)=>s+v, 0);
+      const explicitProdA = prod && cShiftA >= 0 ? num(prod[cShiftA]) : null;
+      const explicitProdB = prod && cShiftB >= 0 ? num(prod[cShiftB]) : null;
+      const totalProdA = explicitProdA != null ? explicitProdA : sumA;
+      const totalProdB = explicitProdB != null ? explicitProdB : sumB;
+      const totalPlanA = plan && cShiftA >= 0 ? (num(plan[cShiftA]) || 0) : 0;
+      const totalPlanB = plan && cShiftB >= 0 ? (num(plan[cShiftB]) || 0) : 0;
+      const totalProd = totalProdA + totalProdB;
+      const totalPlan = totalPlanA + totalPlanB;
+      const sheetHitA = hit && cShiftA >= 0 ? num(hit[cShiftA]) : null;
+      const sheetHitB = hit && cShiftB >= 0 ? num(hit[cShiftB]) : null;
+      const hitA = sheetHitA != null ? sheetHitA  *100 : (totalPlanA > 0 ? totalProdA / totalPlanA*  100 : null);
+      const hitB = sheetHitB != null ? sheetHitB  *100 : (totalPlanB > 0 ? totalProdB / totalPlanB*  100 : null);
+      const hitOverall = totalPlan > 0 ? totalProd / totalPlan * 100 : 0;
+      const efficiency = Math.min(CONFIG.HIT_RATE_CAP, Math.round(hitOverall * 10) / 10);
+      const dates = {
+        operational: cOp   >= 0 ? cleanText(r[cOp])   : '',
+        maintenance: cMt   >= 0 ? cleanText(r[cMt])   : '',
+        idle:        cIdle >= 0 ? cleanText(r[cIdle]) : ''
+      };
+      const rawStatus = cStatus >= 0 ? cleanText(r[cStatus]) : '';
+      const status = detectStatus(rawStatus, dates, { actual: totalProd });
+      const sheetReport = cReport >= 0 ? cleanText(r[cReport]) : '';
+      const reportFromSheet = sheetReport.length > 0;
+      const statusReport = reportFromSheet
+        ? sheetReport
+        : buildFallbackReport(status, efficiency, totalProd, totalPlan, name, dates);
+      let firstProdIdx = -1, lastProdIdx = -1;
+      hourlyAct.forEach((v, k) => { if (v > 0){ if (firstProdIdx === -1) firstProdIdx = k; lastProdIdx = k; } });
+      const activeHours = hourlyAct.filter(v => v > 0).length;
+      const runtimeMin  = activeHours * 60;
+      const downtimeMin  = lastProdIdx >= 0
+        ? Math.max(0, (lastProdIdx - firstProdIdx + 1) - activeHours) * 60
+        : 0;
+      const variance = totalProd - totalPlan;
+      const location = cLoc >= 0 ? (cleanText(r[cLoc]) || name) : name;
+      const logTime  = cLog >= 0 ? (cleanText(r[cLog]) || '—')  : '—';
+      machines.push({
+        machineName: name, location, rawStatus, status,
+        planOutput: totalPlan, actualOutput: totalProd, efficiency,
+        hitA, hitB, downtime: downtimeMin, runtime: runtimeMin,
+        shift: totalProdA >= totalProdB ? 'A' : 'B',
+        lastUpdate: new Date().toISOString(), machineLogTime: logTime,
+        statusReport, reportFromSheet, statusDates: dates,
+        hourly: hourlyAct,
+        shiftA: { actual: totalProdA, plan: totalPlanA, hit: hitA },
+        shiftB: { actual: totalProdB, plan: totalPlanB, hit: hitB },
+        variance
+      });
+      let next = i + 1;
+      while (next < rows.length){
+        if (/^MACHINE\s/i.test(cleanText(rows[next][0]))) break;
+        next++;
+        if (next - i > 4) break;
+      }
+      i = next;
+    } else { i++; }
+  }
+  return { machines, attendance, hourlyTotals };
+}
+function buildFallbackReport(status, eff, actual, plan, name, dates){
+  const v = actual - plan;
+  let r = `${name} is ${status.toLowerCase()}.` ;
+  if      (status === 'RUNNING')     r += eff >= 95 ? `Excellent at ${pct(eff)}.` : eff >= 80 ? `Good at ${pct(eff)}.` : `Below target at ${pct(eff)}.`;
+  else if (status === 'STOPPED')     r += 'Shut down — needs attention.';
+  else if (status === 'MAINTENANCE') r += `Under maintenance${dates.maintenance ? ' since ' + dates.maintenance : ''}.`;
+  else                               r += 'Awaiting next batch.';
+  if      (v > 0) r +=  `+${fmt(v)} units vs plan.`;
+  else if (v < 0) r +=  `${fmt(v)} units vs plan.`;
+  return r;
+}
+/* ============================================================
+   KPIs / ALERTS
+   ============================================================ */
+function calculateKPIs(machines){
+  if (!machines.length) return { ...state.kpis, totalMachines: 0 };
+  const n = machines.length;
+  let totalPlan = 0, totalActual = 0, totalDT = 0, active = 0;
+  let weightedSum = 0, plannedSum = 0;
+  let plannedCount = 0;
+  for (const m of machines) {
+    totalPlan += m.planOutput;
+    totalActual += m.actualOutput;
+    totalDT += m.downtime;
+    if (m.status === 'RUNNING') active++;
+    if (m.planOutput > 0) {
+      weightedSum += m.efficiency * m.planOutput;
+      plannedSum += m.planOutput;
+      plannedCount++;
+    }
+  }
+  const weightedEff = plannedSum > 0 ? weightedSum / plannedSum : 0;
+  const variance = totalActual - totalPlan;
+  const overall = totalPlan > 0 ? Math.min(CONFIG.HIT_RATE_CAP, Math.round(totalActual / totalPlan * 1000) / 10) : 0;
+  const risk = calcRisk(machines, weightedEff, totalDT);
+  return {
+    totalOutput: totalActual, planOutput: totalPlan,
+    avgEfficiency: Math.round(weightedEff * 10) / 10,
+    qualityRate: overall, totalDowntime: variance,
+    activeMachines: active, totalMachines: n, aiRiskScore: risk
+  };
+}
+function calcRisk(machines, avgEff, totalDT){
+  let r = 0;
+  const n = machines.length || 1;
+  const planned = machines.filter(m => m.planOutput > 0).length;
+  if (planned > 0){
+    if      (avgEff <  40) r += 40;
+    else if (avgEff <  70) r += 30;
+    else if (avgEff <  85) r += 15;
+    else if (avgEff <  95) r += 5;
+  }
+  const stoppedRatio = machines.filter(m=>m.status==='STOPPED').length / n;
+  if      (stoppedRatio >  0.5) r += 40;
+  else if (stoppedRatio >  0.3) r += 25;
+  else if (stoppedRatio > 0.15) r += 15;
+  else if (stoppedRatio >  0  ) r += 5;
+  const maintRatio = machines.filter(m=>m.status==='MAINTENANCE').length / n;
+  if      (maintRatio > 0.3) r += 15;
+  else if (maintRatio > 0.1) r += 8;
+  const idleRatio  = machines.filter(m=>m.status==='IDLE').length / n;
+  if      (idleRatio > 0.6) r += 10;
+  else if (idleRatio > 0.3) r += 5;
+  return Math.min(Math.round(r), 100);
+}
+function generateAlerts(machines, kpis){
+  const alerts = [], now = new Date();
+  for (const m of machines) {
+    if (m.status === 'STOPPED')
+      alerts.push({ type:'critical', title:'Machine Stopped', message: `${m.machineName}${m.statusReport ? ' — ' + m.statusReport : ''}`, timestamp: now, priority: 1 });
+    if (m.status === 'MAINTENANCE')
+      alerts.push({ type:'info', title:'Under Maintenance', message: `${m.machineName}${m.statusReport ? ' — ' + m.statusReport : ''}`, timestamp: now, priority: 3 });
+    if (m.planOutput > 0 && m.efficiency < 70)
+      alerts.push({ type:'critical', title:'Critical Efficiency', message: `${m.machineName} at ${pct(m.efficiency)}`, timestamp: now, priority: 1 });
+    else if (m.planOutput > 0 && m.efficiency < 85)
+      alerts.push({ type:'warning', title:'Low Efficiency', message: `${m.machineName} at ${pct(m.efficiency)}`, timestamp: now, priority: 2 });
+    if (m.variance < 0 && m.planOutput > 0)
+      alerts.push({ type:'warning', title:'Below Plan', message: `${m.machineName}: ${fmt(m.variance)} units`, timestamp: now, priority: 2 });
+  }
+  if (kpis.aiRiskScore > 70)
+    alerts.push({ type:'critical', title:'High Factory Risk', message: `Risk score: ${kpis.aiRiskScore}/100`, timestamp: now, priority: 1 });
+  else if (kpis.aiRiskScore > 50)
+    alerts.push({ type:'warning', title:'Elevated Risk', message: `Risk score: ${kpis.aiRiskScore}/100`, timestamp: now, priority: 2 });
+  return alerts.sort((a,b)=>a.priority-b.priority).slice(0, CONFIG.MAX_ALERTS);
+}
+/* ============================================================
+   GAUGE
+   ============================================================ */
+class GaugeRenderer {
+  static drawGauge(canvas, value, status){
+    const ctx = canvas.getContext('2d');
+    const w = canvas.width, h = canvas.height, cx = w/2, cy = h/2, r = Math.min(cx, cy) - 12;
+    ctx.clearRect(0, 0, w, h);
+    const colors = {
+      RUNNING:     ['#00ff88','rgba(0,255,136,.7)'],
+      IDLE:        ['#ffaa00','rgba(255,170,0,.7)'],
+      MAINTENANCE: ['#00d4ff','rgba(0,212,255,.7)'],
+      STOPPED:     ['#ff3366','rgba(255,51,102,.7)']
+    };
+    const [col, glow] = colors[status] || ['#718096','rgba(113,128,150,.5)'];
+    ctx.beginPath(); ctx.arc(cx, cy, r+4, 0, 2*Math.PI);
+    ctx.strokeStyle = glow; ctx.lineWidth = 1.5; ctx.globalAlpha = .25; ctx.stroke(); ctx.globalAlpha = 1;
+    ctx.beginPath(); ctx.arc(cx, cy, r, 0.75*Math.PI, 2.25*Math.PI);
+    ctx.lineWidth = 14; ctx.strokeStyle = 'rgba(255,255,255,.07)'; ctx.lineCap = 'round'; ctx.stroke();
+    const grad = ctx.createLinearGradient(0, 0, w, h);
+    grad.addColorStop(0, col); grad.addColorStop(1, glow);
+    const v = Math.max(0, Math.min(100, value));
+    const end = 0.75*Math.PI + (v/100)*1.5*Math.PI;
+    ctx.beginPath(); ctx.arc(cx, cy, r, 0.75*Math.PI, end);
+    ctx.lineWidth = 14; ctx.strokeStyle = grad; ctx.lineCap = 'round';
+    ctx.shadowBlur = 16; ctx.shadowColor = glow; ctx.stroke(); ctx.shadowBlur = 0;
+    ctx.beginPath(); ctx.arc(cx, cy, r-20, 0, 2*Math.PI);
+    ctx.fillStyle = 'rgba(8,12,24,.92)'; ctx.fill();
+    ctx.beginPath(); ctx.arc(cx, cy, r-20, 0, 2*Math.PI);
+    ctx.strokeStyle = col; ctx.lineWidth = 1.2; ctx.globalAlpha = .22; ctx.stroke(); ctx.globalAlpha = 1;
+  }
+}
+/* ============================================================
+   UI MANAGER
+   ============================================================ */
+class UIManager {
+  static _anims = {};
+  static _gridSig = null;
+  static _seenFeed = new Set();
+  static updateDateTime(){
+    const now = new Date();
+    const e1 = document.getElementById('currentDate');
+    const e2 = document.getElementById('currentTime');
+    if (e1) e1.textContent = now.toLocaleDateString('en-US',{weekday:'short',year:'numeric',month:'short',day:'numeric'});
+    const t = now.toLocaleTimeString('en-US',{hour12:false,hour:'2-digit',minute:'2-digit',second:'2-digit'});
+    if (e2) e2.textContent = t;
+  }
+  static animateValue(id, target, decimals=0, suffix=''){
+    const el = document.getElementById(id); if (!el) return;
+    target = Number(target) || 0;
+    if (this._anims[id]) cancelAnimationFrame(this._anims[id]);
+    const start = parseFloat(el.textContent.replace(/[^\d.-]/g,'')) || 0;
+    if (start === target){
+      el.textContent = (decimals === 0 ? fmt(target) : Number(target).toFixed(decimals)) + suffix;
+      return;
+    }
+    const dur = 700, t0 = performance.now();
+    const step = now => {
+      const p = Math.min((now - t0)/dur, 1);
+      const e = 1 - Math.pow(1 - p, 3);
+      const v = start + (target - start) * e;
+      el.textContent = (decimals === 0 ? fmt(Math.round(v)) : v.toFixed(decimals)) + suffix;
+      if (p < 1) this._anims[id] = requestAnimationFrame(step);
+      else { el.textContent = (decimals === 0 ? fmt(target) : Number(target).toFixed(decimals)) + suffix; delete this._anims[id]; }
+    };
+    this._anims[id] = requestAnimationFrame(step);
+  }
+  static updateKPIs(k, prevK){
+    this.animateValue('totalOutput',    k.totalOutput,    0);
+    this.animateValue('avgEfficiency',  k.avgEfficiency,  1, '%');
+    this.animateValue('qualityRate',    k.qualityRate,    1, '%');
+    const vEl = document.getElementById('totalDowntime');
+    if (vEl){
+      const sign = k.totalDowntime >= 0 ? '+' : '';
+      vEl.textContent = sign + fmt(k.totalDowntime);
+      vEl.style.color = k.totalDowntime >= 0 ? 'var(--status-running)' : 'var(--accent-danger)';
+    }
+    this.animateValue('activeMachines', k.activeMachines, 0);
+    this.animateValue('aiRiskScore',    k.aiRiskScore,    0);
+    const tm = document.getElementById('totalMachines'); if (tm) tm.textContent = `of ${k.totalMachines}`;
+    if (prevK){
+      this._setTrend('outputTrend',     k.totalOutput,    prevK.totalOutput);
+      this._setTrend('efficiencyTrend', k.avgEfficiency,  prevK.avgEfficiency, '%');
+      this._setTrend('qualityTrend',    k.qualityRate,    prevK.qualityRate, '%');
+      this._setTrend('downtimeTrend',   k.totalDowntime,  prevK.totalDowntime, '', true);
+    }
+    const rl = document.getElementById('riskLevel');
+    if (rl){
+      const lvl = this.getRiskLevel(k.aiRiskScore);
+      rl.textContent = lvl.text; rl.style.color = lvl.color; rl.style.background = lvl.bg;
+    }
+  }
+  static _setTrend(id, now, prev, suffix='', invert=false){
+    const el = document.getElementById(id); if (!el) return;
+    if (prev === 0 && now === 0){ el.textContent = '—'; return; }
+    const diff = now - prev;
+    const pctVal = prev !== 0 ? (diff / Math.abs(prev) * 100) : 100;
+    const arrow = diff > 0 ? '▲' : diff < 0 ? '▼' : '•';
+    el.textContent = `${arrow} ${Math.abs(pctVal).toFixed(1)}%`;
+    const parent = el.parentElement;
+    if (parent){
+      const isGood = invert ? diff < 0 : diff > 0;
+      parent.className = `kpi-trend ${isGood ? 'positive' : (diff === 0 ? '' : 'negative')}`;
+    }
+  }
+  static getRiskLevel(s){
+    if (s >= 70) return { text:'CRITICAL', color:'#ff3366', bg:'rgba(255,51,102,.15)' };
+    if (s >= 50) return { text:'HIGH',     color:'#ffaa00', bg:'rgba(255,170,0,.15)' };
+    if (s >= 30) return { text:'MEDIUM',   color:'#00d4ff', bg:'rgba(0,212,255,.15)' };
+    return         { text:'LOW',     color:'#00ff88', bg:'rgba(0,255,136,.15)' };
+  }
+  static updateAttendance(d){
+    const set = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = fmt(v); };
+    set('plannedManpower', d.planned);
+    set('actualManpower',  d.actual);
+    set('absentManpower',  d.absent);
+    const ar = document.getElementById('attendanceRate'); if (ar) ar.textContent = d.rate + '%';
+    const pb = document.getElementById('attendanceProgress'); if (pb) pb.style.width = Math.min(100, d.rate) + '%';
+  }
+  static updateMachineStatusCounts(machines){
+    const total = machines.length || 1;
+    const c = { running:0, idle:0, maintenance:0, stopped:0 };
+    for (const m of machines) {
+      if (m.status === 'RUNNING') c.running++;
+      else if (m.status === 'IDLE') c.idle++;
+      else if (m.status === 'MAINTENANCE') c.maintenance++;
+      else if (m.status === 'STOPPED') c.stopped++;
+    }
+    const set = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
+    const pct = (v) => `${Math.round((v / total) * 100)}%`;
+    set('runningCount', c.running); set('runningPercentage', pct(c.running));
+    set('idleCount', c.idle); set('idlePercentage', pct(c.idle));
+    set('maintenanceCount', c.maintenance); set('maintenancePercentage', pct(c.maintenance));
+    set('stoppedCount', c.stopped); set('stoppedPercentage', pct(c.stopped));
+  }
+  static renderMachineGrid(machines, filter='all'){
+    const grid = document.getElementById('machineGrid'); if (!grid) return;
+    const q = (document.getElementById('machineSearch')?.value || '').toLowerCase();
+    const filtered = machines.filter(m => {
+      if (filter !== 'all' && m.status !== filter) return false;
+      if (!q) return true;
+      return m.machineName.toLowerCase().includes(q)
+          || (m.location || '').toLowerCase().includes(q)
+          || (m.statusReport || '').toLowerCase().includes(q)
+          || (m.rawStatus || '').toLowerCase().includes(q);
+    });
+    const vc = document.getElementById('visibleCount'); if (vc) vc.textContent = filtered.length;
+    if (!filtered.length){
+      grid.innerHTML = '<p style="color:#5a6478;text-align:center;grid-column:1/-1;padding:2rem 0;font-size:.85rem;"><i class="fas fa-filter" style="margin-right:.5rem"></i>No machines match the filter</p>';
+      this._gridSig = null; return;
+    }
+    const sig = filtered.map(m => m.machineName).join('|');
+    if (sig === this._gridSig && grid.children.length === filtered.length){
+      filtered.forEach((m, i) => this.patchPanel(grid.children[i], m));
+    } else {
+      const frag = document.createDocumentFragment();
+      filtered.forEach((m, i) => frag.appendChild(this.createPanel(m, i)));
+      grid.innerHTML = '';
+      grid.appendChild(frag);
+      this._gridSig = sig;
+    }
+  }
+  static patchPanel(panel, m){
+    if (!panel) return;
+    const fp = `${m.status}|${m.actualOutput}|${m.planOutput}|${m.efficiency}|${m.statusReport}|${m.machineLogTime}`;
+    const prev = state.machineFingerprints[m.machineName];
+    const changed = prev && prev !== fp;
+    state.machineFingerprints[m.machineName] = fp;
+    const v = m.variance;
+    const vCls = v >= 0 ? 'success' : 'danger';
+    const vSym = v >= 0 ? '+' : '';
+    const hr = m.planOutput > 0 ? Math.round(m.actualOutput/m.planOutput*100) : 0;
+    const hCls = hr >= 100 ? 'success' : hr >= 90 ? 'warning' : hr > 0 ? 'danger' : 'primary';
+    panel.className = `machine-panel ${m.status}${changed ? ' changed' : ''}`;
+    if (changed) setTimeout(() => panel.classList.remove('changed'), 1500);
+    const badge = panel.querySelector('.status-indicator-large');
+    if (badge){
+      badge.className = `status-indicator-large ${m.status}`;
+      const lbl = badge.querySelector('span:last-child');
+      if (lbl) lbl.textContent = m.status;
+    }
+    const setText = (sel, val) => { const el = panel.querySelector(sel); if (el && el.textContent !== String(val)) el.textContent = val; };
+    setText('.machine-process', m.location);
+    setText('.gauge-value-large', m.efficiency > CONFIG.HIT_RATE_CAP-1 ? '999+' : Math.round(m.efficiency));
+    const details = panel.querySelectorAll('.detail-card-value');
+    if (details[0]) details[0].textContent = `A:${fmt(m.shiftA.actual)} / B:${fmt(m.shiftB.actual)}`;
+    if (details[1]) details[1].textContent = m.rawStatus || m.status;
+    if (details[2]) details[2].textContent = m.machineLogTime;
+    const qs = panel.querySelectorAll('.quick-stat-value');
+    if (qs[0]) qs[0].textContent = m.efficiency > CONFIG.HIT_RATE_CAP-1 ? '999+%' : pct(m.efficiency);
+    if (qs[1]) qs[1].textContent = fmt(m.shiftA.actual);
+    if (qs[2]) qs[2].textContent = fmt(m.shiftB.actual);
+    const reportBox = panel.querySelector('.status-report-box');
+    if (reportBox){
+      reportBox.classList.toggle('from-sheet', m.reportFromSheet);
+      const badgeEl = reportBox.querySelector('.status-report-badge');
+      if (badgeEl) badgeEl.textContent = m.reportFromSheet ? 'FROM SHEET' : 'AUTO';
+    }
+    setText('.status-report-text', m.statusReport);
+    const mc = panel.querySelectorAll('.metric-card-enhanced');
+    if (mc[0]) mc[0].querySelector('.metric-card-value').textContent = fmt(m.actualOutput);
+    if (mc[1]) mc[1].querySelector('.metric-card-value').textContent = fmt(m.planOutput);
+    if (mc[2]){ mc[2].className = `metric-card-enhanced ${hCls}`; mc[2].querySelector('.metric-card-value').textContent = hr > 999 ? '999+%' : `${hr}%`; }
+    if (mc[3]){ mc[3].className = `metric-card-enhanced ${vCls}`; mc[3].querySelector('.metric-card-value').textContent = `${vSym}${fmt(v)}`; }
+    const canvas = panel.querySelector('.gauge-canvas');
+    if (canvas){
+      const key = `${m.efficiency}|${m.status}`;
+      if (canvas.dataset.k !== key){
+        GaugeRenderer.drawGauge(canvas, m.efficiency, m.status);
+        canvas.dataset.k = key;
+      }
+    }
+  }
+  static createPanel(m, idx){
+    const panel = document.createElement('div');
+    panel.className = `machine-panel ${m.status}`;
+    panel.style.animationDelay = `${Math.min(idx, 12) * 0.04}s`;
+    const cid = `gauge-${m.machineName.replace(/\s/g,'-')}-${idx}`;
+    const v = m.variance;
+    const vCls = v >= 0 ? 'success' : 'danger';
+    const vSym = v >= 0 ? '+' : '';
+    const hr = m.planOutput > 0 ? Math.round(m.actualOutput/m.planOutput*100) : 0;
+    const hCls = hr >= 100 ? 'success' : hr >= 90 ? 'warning' : hr > 0 ? 'danger' : 'primary';
+    const reportCls = m.reportFromSheet ? 'from-sheet' : '';
+    const reportBadge = m.reportFromSheet ? 'FROM SHEET' : 'AUTO';
+    const effDisplay = m.efficiency > CONFIG.HIT_RATE_CAP-1 ? '999+' : Math.round(m.efficiency);
+    const hrDisplay  = hr > 999 ? '999+%' : `${hr}%`;
+    panel.innerHTML = `
+      <div class="machine-header">
+        <div style="min-width:0;flex:1">
+          <div class="machine-name">${escapeHTML(m.machineName)}</div>
+          <div class="machine-process">${escapeHTML(m.location)}</div>
+        </div>
+        <div class="status-indicator-large ${m.status}">
+          <span class="status-pulse"></span><span>${m.status}</span>
+        </div>
+      </div>
+      <div class="machine-gauge-section">
+        <div class="gauge-wrapper">
+          <canvas id="${cid}" class="gauge-canvas" width="180" height="180"></canvas>
+          <div class="gauge-center-text">
+            <div class="gauge-value-large">${effDisplay}</div>
+            <div class="gauge-label-large">% HIT RATE</div>
+          </div>
+        </div>
+      </div>
+      <div class="quick-stats-bar">
+        <div class="quick-stat-item"><div class="quick-stat-label">Hit Rate</div><div class="quick-stat-value">${m.efficiency > CONFIG.HIT_RATE_CAP-1 ? '999+%' : pct(m.efficiency)}</div></div>
+        <div class="quick-stat-item"><div class="quick-stat-label">Shift A</div><div class="quick-stat-value">${fmt(m.shiftA.actual)}</div></div>
+        <div class="quick-stat-item"><div class="quick-stat-label">Shift B</div><div class="quick-stat-value">${fmt(m.shiftB.actual)}</div></div>
+      </div>
+      <div class="machine-details-section">
+        <div class="detail-grid">
+          <div class="detail-card">
+            <div class="detail-card-header"><div class="detail-icon"><i class="fas fa-layer-group"></i></div><div class="detail-card-label">Shift A / B</div></div>
+            <div class="detail-card-value">A:${fmt(m.shiftA.actual)} / B:${fmt(m.shiftB.actual)}</div>
+          </div>
+          <div class="detail-card">
+            <div class="detail-card-header"><div class="detail-icon"><i class="fas fa-signal"></i></div><div class="detail-card-label">Raw Status</div></div>
+            <div class="detail-card-value" title="${escapeHTML(m.rawStatus || m.status)}">${escapeHTML(m.rawStatus || m.status)}</div>
+          </div>
+          <div class="detail-card" style="grid-column:1/-1;">
+            <div class="detail-card-header"><div class="detail-icon"><i class="fas fa-clock"></i></div><div class="detail-card-label">Last Log Time</div></div>
+            <div class="detail-card-value">${escapeHTML(m.machineLogTime)}</div>
+          </div>
+        </div>
+        <div class="status-report-box ${reportCls}">
+          <div class="status-report-header">
+            <div class="status-report-icon"><i class="fas fa-info-circle"></i></div>
+            <div class="status-report-title">Status Report</div>
+            <span class="status-report-badge">${reportBadge}</span>
+          </div>
+          <div class="status-report-text">${escapeHTML(m.statusReport)}</div>
+        </div>
+        <div class="production-metrics-grid">
+          <div class="metric-card-enhanced primary"><div class="metric-card-label">Actual</div><div class="metric-card-value">${fmt(m.actualOutput)}</div><div class="metric-card-subtitle">Units</div></div>
+          <div class="metric-card-enhanced primary"><div class="metric-card-label">Plan</div><div class="metric-card-value">${fmt(m.planOutput)}</div><div class="metric-card-subtitle">Units</div></div>
+          <div class="metric-card-enhanced ${hCls}"><div class="metric-card-label">Hit Rate</div><div class="metric-card-value">${hrDisplay}</div><div class="metric-card-subtitle">Achievement</div></div>
+          <div class="metric-card-enhanced ${vCls}"><div class="metric-card-label">Variance</div><div class="metric-card-value">${vSym}${fmt(v)}</div><div class="metric-card-subtitle">Units</div></div>
+        </div>
+      </div>`;
+    requestAnimationFrame(() => {
+      const c = document.getElementById(cid);
+      if (c){ GaugeRenderer.drawGauge(c, m.efficiency, m.status); c.dataset.k = `${m.efficiency}|${m.status}`; }
+    });
+    state.machineFingerprints[m.machineName] = `${m.status}|${m.actualOutput}|${m.planOutput}|${m.efficiency}|${m.statusReport}|${m.machineLogTime}`;
+    return panel;
+  }
+  static renderAlerts(alerts){
+    const con = document.getElementById('alertsContainer'); if (!con) return;
+    const ac  = document.getElementById('alertCount'); if (ac) ac.textContent = alerts.length;
+    con.innerHTML = '';
+    if (!alerts.length){
+      con.innerHTML = '<p style="color:#5a6478;text-align:center;font-size:.78rem;padding:1rem 0;"><i class="fas fa-check-circle" style="color:var(--status-running);margin-right:.4rem"></i>All clear — no active alerts</p>';
+      return;
+    }
+    alerts.forEach((a, idx) => {
+      const el = document.createElement('div');
+      el.className = `alert-item ${a.type}${a.type === 'critical' ? ' blink' : ''}`;
+      el.style.animationDelay = `${Math.min(idx, 10) * 0.05}s`;
+      const t = a.timestamp.toLocaleTimeString('en-US',{hour12:false,hour:'2-digit',minute:'2-digit'});
+      const ico = a.type === 'critical' ? 'fa-exclamation-triangle' : a.type === 'warning' ? 'fa-exclamation-circle' : 'fa-info-circle';
+      el.innerHTML = `<div class="alert-header"><i class="fas ${ico} alert-icon"></i><span class="alert-title">${escapeHTML(a.title)}</span><span class="alert-time">${t}</span></div><div class="alert-message">${escapeHTML(a.message)}</div>`;
+      con.appendChild(el);
+    });
+  }
+  static updateProductionFeed(machines){
+    const con = document.getElementById('productionFeed'); if (!con) return;
+    const now = new Date();
+    const newItems = [];
+    machines.forEach(m => {
+      if (m.status === 'RUNNING' && m.efficiency >= 95 && m.efficiency < CONFIG.HIT_RATE_CAP - 1){
+        const txt = `${m.machineName} excellent at ${pct(m.efficiency)}`;
+        if (!this._seenFeed.has(txt)){ this._seenFeed.add(txt); newItems.push({ timestamp: now, text: txt }); }
+      }
+      if (m.variance > 0 && m.planOutput > 0){
+        const txt = `${m.machineName} exceeded plan by ${fmt(m.variance)} units`;
+        if (!this._seenFeed.has(txt)){ this._seenFeed.add(txt); newItems.push({ timestamp: now, text: txt }); }
+      }
+    });
+    if (this._seenFeed.size > 500) this._seenFeed.clear();
+    if (!newItems.length && state.productionFeed.length) return;
+    state.productionFeed = [...newItems, ...state.productionFeed].slice(0, CONFIG.MAX_FEED_ITEMS);
+    con.innerHTML = '';
+    if (!state.productionFeed.length){
+      con.innerHTML = '<p style="color:#5a6478;text-align:center;font-size:.78rem;padding:1rem 0;"><i class="fas fa-hourglass-half" style="margin-right:.4rem"></i>No events yet</p>';
+      return;
+    }
+    state.productionFeed.slice(0, 20).forEach((item, idx) => {
+      const el = document.createElement('div');
+      el.className = 'feed-item';
+      el.style.animationDelay = `${Math.min(idx, 10) * 0.04}s`;
+      const t = item.timestamp.toLocaleTimeString('en-US',{hour12:false,hour:'2-digit',minute:'2-digit',second:'2-digit'});
+      el.innerHTML = `<div class="feed-item-time">${t}</div><div class="feed-item-text">${escapeHTML(item.text)}</div>`;
+      con.appendChild(el);
+    });
+  }
+}
+/* ============================================================
+   CHARTS
+   ============================================================ */
+class ChartManager {
+  static commonOpts(){
+    return {
+      responsive: true, maintainAspectRatio: true,
+      plugins: {
+        legend:  { display:true, position:'top', labels:{ color:'#94a0b8', font:{ family:'Rajdhani', size:11 }, boxWidth:10, padding:8 } },
+        tooltip: { backgroundColor:'rgba(15,20,34,.95)', titleColor:'#00d4ff', bodyColor:'#e8edf5', borderColor:'#00d4ff', borderWidth:1, padding:8, cornerRadius:6 }
+      },
+      scales: {
+        x: { grid:{ color:'rgba(0,212,255,.08)' }, ticks:{ color:'#5a6478', font:{ family:'Rajdhani', size:10 }, maxRotation:30 } },
+        y: { grid:{ color:'rgba(0,212,255,.08)' }, ticks:{ color:'#5a6478', font:{ family:'Rajdhani', size:10 } } }
+      }
+    };
+  }
+  static createCharts(){
+    this.create('outputTrendChart', 'bar', { labels:[], datasets:[
+      { label:'Plan',   data:[], backgroundColor:'rgba(0,212,255,.55)', borderColor:'#00d4ff', borderWidth:1, borderRadius:4 },
+      { label:'Actual', data:[], backgroundColor:'rgba(0,255,136,.55)', borderColor:'#00ff88', borderWidth:1, borderRadius:4 }
+    ]}, this.commonOpts());
+    this.create('performanceChart', 'bar', { labels:[], datasets:[
+      { label:'Hit Rate %', data:[], backgroundColor:'rgba(0,255,136,.55)', borderColor:'#00ff88', borderWidth:1, borderRadius:4 }
+    ]}, { ...this.commonOpts(), indexAxis:'y' });
+    this.create('efficiencyTrendChart', 'line', { labels: ALL_HOURS, datasets:[
+      { label:'Hourly Output', data: new Array(24).fill(0), borderColor:'#00d4ff', backgroundColor:'rgba(0,212,255,.15)', borderWidth:2, fill:true, tension:0.35, pointRadius:2 }
+    ]}, this.commonOpts());
+    this.create('downtimeChart', 'bar', { labels:[], datasets:[
+      { label:'Variance (units)', data:[], backgroundColor:[], borderColor:[], borderWidth:1, borderRadius:4 }
+    ]}, this.commonOpts());
+    this.createDonut('attendanceDonutChart', ['Present','Absent'], [0,0],
+      ['rgba(0,255,136,.85)','rgba(255,51,102,.85)'], ['#00ff88','#ff3366']);
+    this.createDonut('statusDistributionChart', ['Running','Idle','Maint.','Stopped'], [0,0,0,0],
+      ['rgba(0,255,136,.85)','rgba(255,170,0,.85)','rgba(0,212,255,.85)','rgba(255,51,102,.85)'],
+      ['#00ff88','#ffaa00','#00d4ff','#ff3366']);
+    ['outputSparkline','efficiencySparkline','qualitySparkline','downtimeSparkline','machinesSparkline','riskSparkline'].forEach(id => {
+      const ctx = document.getElementById(id); if (!ctx) return;
+      state.charts[id] = new Chart(ctx, {
+        type:'line',
+        data:{ labels: Array(15).fill(''), datasets:[{ data: Array(15).fill(0), borderColor:'#00d4ff', borderWidth:1.5, fill:false, tension:0.4, pointRadius:0 }] },
+        options:{ responsive:true, maintainAspectRatio:false, plugins:{ legend:{ display:false }, tooltip:{ enabled:false } }, scales:{ x:{ display:false }, y:{ display:false } } }
+      });
+    });
+  }
+  static create(id, type, data, opts){
+    const ctx = document.getElementById(id); if (!ctx) return;
+    state.charts[id] = new Chart(ctx, { type, data, options: opts });
+  }
+  static createDonut(id, labels, data, bg, border){
+    const ctx = document.getElementById(id); if (!ctx) return;
+    state.charts[id] = new Chart(ctx, {
+      type:'doughnut',
+      data:{ labels, datasets:[{ data, backgroundColor: bg, borderColor: border, borderWidth:2 }] },
+      options:{ responsive:true, maintainAspectRatio:true, cutout:'62%', plugins:{ legend:{ position:'bottom', labels:{ color:'#94a0b8', font:{ family:'Rajdhani', size:10 }, boxWidth:10, padding:6 } } } }
+    });
+  }
+  static updateCharts(machines, kpis, hourlyTotals){
+    const upd = (id, fn) => { const c = state.charts[id]; if (c){ fn(c); c.update('none'); } };
+    const sortedByPlan = [...machines].sort((a,b)=> b.planOutput - a.planOutput);
+    upd('outputTrendChart', c => {
+      c.data.labels = sortedByPlan.map(m => m.machineName.replace('MACHINE ','M'));
+      c.data.datasets[0].data = sortedByPlan.map(m => m.planOutput);
+      c.data.datasets[1].data = sortedByPlan.map(m => m.actualOutput);
+    });
+    const ranked = [...machines].filter(m => m.planOutput > 0).sort((a,b)=> b.efficiency - a.efficiency).slice(0, 10);
+    upd('performanceChart', c => {
+      c.data.labels = ranked.map(m => m.machineName);
+      c.data.datasets[0].data = ranked.map(m => Math.min(200, m.efficiency));
+    });
+    upd('efficiencyTrendChart', c => { c.data.datasets[0].data = hourlyTotals; });
+    const vSorted = [...machines].sort((a,b) => a.variance - b.variance);
+    upd('downtimeChart', c => {
+      c.data.labels = vSorted.map(m => m.machineName.replace('MACHINE ','M'));
+      c.data.datasets[0].data = vSorted.map(m => m.variance);
+      c.data.datasets[0].backgroundColor = vSorted.map(m => m.variance >= 0 ? 'rgba(0,255,136,.6)' : 'rgba(255,51,102,.6)');
+      c.data.datasets[0].borderColor     = vSorted.map(m => m.variance >= 0 ? '#00ff88' : '#ff3366');
+    });
+    upd('attendanceDonutChart', c => { c.data.datasets[0].data = [state.attendanceData.actual, state.attendanceData.absent]; });
+    upd('statusDistributionChart', c => {
+      c.data.datasets[0].data = ['RUNNING','IDLE','MAINTENANCE','STOPPED'].map(s => machines.filter(m => m.status === s).length);
+    });
+    const sparkMap = {
+      outputSparkline:    kpis.totalOutput,
+      efficiencySparkline:kpis.avgEfficiency,
+      qualitySparkline:   kpis.qualityRate,
+      downtimeSparkline:  Math.abs(kpis.totalDowntime),
+      machinesSparkline:  kpis.activeMachines,
+      riskSparkline:      kpis.aiRiskScore
+    };
+    Object.entries(sparkMap).forEach(([id, val]) => {
+      const c = state.charts[id]; if (!c) return;
+      c.data.datasets[0].data.push(val);
+      if (c.data.datasets[0].data.length > 20) c.data.datasets[0].data.shift();
+      c.update('none');
+    });
+  }
+}
+/* ============================================================
+   EXPORT MANAGER (with success animations + toast)
+   ============================================================ */
+class ExportManager {
+  static _flashBtn(id){
+    const btn = document.getElementById(id);
+    if (!btn) return;
+    btn.classList.add('success-flash');
+    const orig = btn.querySelector('i').className;
+    btn.querySelector('i').className = 'fas fa-check';
+    setTimeout(() => {
+      btn.classList.remove('success-flash');
+      btn.querySelector('i').className = orig;
+    }, 1200);
+  }
+  static exportCSV(){
+    if (!state.machines.length){ Toast.warning('No data', 'Wait for the first fetch to complete.'); return; }
+    this.dl(this.toCSV(state.machines), 'extrusion_machines.csv', 'text/csv');
+    this._flashBtn('exportCSV');
+    Toast.success('CSV downloaded', `${state.machines.length} machines exported`);
+  }
+  static exportJSON(){
+    if (!state.machines.length){ Toast.warning('No data', 'Wait for the first fetch to complete.'); return; }
+    this.dl(JSON.stringify(state.machines, null, 2), 'extrusion_machines.json', 'application/json');
+    this._flashBtn('exportJSON');
+    Toast.success('JSON downloaded', `${state.machines.length} machines exported`);
+  }
+  static toCSV(data){
+    if (!data || !data.length) return '';
+    const keys = ['machineName','location','status','rawStatus','planOutput','actualOutput','efficiency','variance','machineLogTime','statusReport','reportFromSheet'];
+    return [keys.join(','), ...data.map(r => keys.map(k => {
+      const v = r[k];
+      return typeof v === 'string' ? `"${v.replace(/"/g,'""')}"` : (v ?? '');
+    }).join(','))].join('\n');
+  }
+  static dl(content, name, mime){
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([content], { type: mime }));
+    a.download = name; document.body.appendChild(a); a.click(); document.body.removeChild(a);
+    URL.revokeObjectURL(a.href);
+  }
+  static archiveCurrentData(){
+    if (!state.machines.length){ Toast.warning('No data', 'Nothing to archive yet.'); return; }
+    const key = `${CONFIG.ARCHIVE_PREFIX}${Date.now()}`;
+    try {
+      localStorage.setItem(key, JSON.stringify({ timestamp: new Date().toISOString(), machines: state.machines, kpis: state.kpis, attendance: state.attendanceData }));
+      this._flashBtn('archiveData');
+      Toast.success('Snapshot archived', `Saved locally as ${key.replace(CONFIG.ARCHIVE_PREFIX,'')}`);
+      this.displayArchiveList();
+    } catch(e){
+      Toast.error('Archive failed', e.message || 'localStorage may be full');
+    }
+  }
+  static getArchives(){
+    const a = [];
+    for (let i = 0; i < localStorage.length; i++){
+      const k = localStorage.key(i);
+      if (k && k.startsWith(CONFIG.ARCHIVE_PREFIX)){
+        try { a.push({ key: k, data: JSON.parse(localStorage.getItem(k)) }); } catch(e){}
+      }
+    }
+    return a.sort((x,y) => new Date(y.data.timestamp) - new Date(x.data.timestamp));
+  }
+  static displayArchiveList(){
+    const con = document.getElementById('archiveList'); if (!con) return;
+    const archives = this.getArchives();
+    if (!archives.length){ con.innerHTML = '<p style="color:#5a6478;text-align:center;font-size:.8rem;padding:1rem 0;">No archives yet</p>'; return; }
+    con.innerHTML = archives.map(a => `
+      <div class="archive-item">
+        <div><div class="archive-name">Archive #${a.key.replace(CONFIG.ARCHIVE_PREFIX,'').slice(-6)}</div>
+        <div class="archive-date">${new Date(a.data.timestamp).toLocaleString()} · ${a.data.machines?.length || 0} machines</div></div>
+        <button class="archive-download" onclick="ExportManager.downloadArchive('${a.key}')"><i class="fas fa-download"></i> Download</button>
+      </div>`).join('');
+  }
+  static downloadArchive(key){
+    const data = localStorage.getItem(key);
+    if (!data){ Toast.error('Archive missing', 'Could not find this snapshot.'); return; }
+    this.dl(JSON.stringify(JSON.parse(data), null, 2), `${key}.json`, 'application/json');
+    Toast.success('Archive downloaded', key);
+  }
+  static exportProductionReport(){
+    if (!state.machines.length){ Toast.warning('No data', 'Wait for the first fetch to complete.'); return; }
+    const r = {
+      reportType:'Production Report', generatedAt: new Date().toISOString(),
+      summary: state.kpis,
+      machines: state.machines.map(m => ({
+        name: m.machineName, location: m.location, status: m.status, rawStatus: m.rawStatus,
+        efficiency: m.efficiency, actual: m.actualOutput, plan: m.planOutput,
+        hitRate: m.planOutput > 0 ? Math.round(m.actualOutput/m.planOutput*100) : 0,
+        variance: m.variance, shiftA: m.shiftA, shiftB: m.shiftB, statusReport: m.statusReport
+      }))
+    };
+    this.dl(JSON.stringify(r, null, 2), 'production_report.json', 'application/json');
+    this._flashBtn('exportProduction');
+    Toast.success('Production report ready', `${state.machines.length} machines included`);
+  }
+  static exportAttendanceReport(){
+    const r = { reportType:'Attendance Report', generatedAt: new Date().toISOString(), summary: state.attendanceData };
+    this.dl(JSON.stringify(r, null, 2), 'attendance_report.json', 'application/json');
+    this._flashBtn('exportAttendance');
+    Toast.success('Attendance report ready', `${state.attendanceData.actual} present / ${state.attendanceData.planned} planned`);
+  }
+}
+window.ExportManager = ExportManager;
+/* ============================================================
+   AUTO-FETCH LOOP (3-min poll, exponential backoff, hash-skip)
+   ============================================================ */
+const live = {
+  inFlight: false, lastHash: '', updateCount: 0,
+  consecutiveErrors: 0, timer: null, nextFetchAt: 0,
+  countdownTimer: null, lastFetchedAt: 0
+};
+function fastHash(s){
+  let h = 5381;
+  for (let i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) | 0;
+  return h.toString(36);
+}
+async function fetchData(attempt = 1) {
+  const url = CONFIG.DATA_URL + (CONFIG.DATA_URL.includes('?') ? '&' : '?') + '_ts=' + Date.now();
+  const ctrl = new AbortController();
+  const tid = setTimeout(() => ctrl.abort(), CONFIG.FETCH_TIMEOUT);
+  const t0 = performance.now();
+
+  try {
+    const res = await fetch(url, {
+      signal: ctrl.signal,
+      cache: 'no-store',
+      headers: { 'Accept': 'text/csv,text/plain,*/*' }
+    });
+
+    if (!res.ok) {
+      throw new Error(`HTTP ${res.status} ${res.statusText}`);
+    }
+
+    const txt = await res.text();
+    const dt = Math.round(performance.now() - t0);
+    return { text: txt, latency: dt };
+
+  } catch (err) {
+    clearTimeout(tid);
+    if (attempt < 3) {
+      console.warn(`Fetch attempt ${attempt} failed: ${err.message}. Retrying...`);
+      await new Promise(r => setTimeout(r, 800 * attempt));
+      return fetchData(attempt + 1);
+    }
+    throw err;
+  } finally {
+    clearTimeout(tid);
+  }
+}
+function setConn(label, ok){
+  const el = document.getElementById('connectionStatus');
+  if (el) el.textContent = label;
+  const dot = document.querySelector('.pulse-dot');
+  if (dot){
+    dot.style.background = ok ? 'var(--status-running)' : 'var(--accent-danger)';
+    dot.style.boxShadow  = ok ? '0 0 8px var(--status-running)' : '0 0 8px var(--accent-danger)';
+  }
+}
+
+function ensureBackgroundPolling() {
+  // Placeholder: background updates are managed by scheduleNext/liveTick
+}
+
+async function liveTick(){
+  if (!state.autoRefresh){ scheduleNext(); return; }
+  if (live.inFlight){ scheduleNext(); return; }
+  live.inFlight = true;
+  setConn('Fetching…', true);
+  try {
+    const { text, latency } = await fetchData();
+    const wasOffline = live.consecutiveErrors > 0;
+    live.consecutiveErrors = 0;
+    live.lastFetchedAt = Date.now();
+    setConn(`Connected · ${latency} ms`, true);
+    const fl = document.getElementById('fetchLatency'); if (fl) fl.textContent = `${latency} ms`;
+    if (wasOffline) Toast.success('Connection restored', 'Live data resumed');
+    const hash = fastHash(text);
+    if (hash !== live.lastHash){
+      const isFirstLoad = live.lastHash === '';
+      live.lastHash = hash;
+      live.updateCount++;
+      const uc = document.getElementById('updateCount'); if (uc) uc.textContent = live.updateCount;
+      const ls = document.getElementById('lastSync');
+      if (ls){
+        ls.textContent = new Date().toLocaleTimeString('en-US',{hour12:false,hour:'2-digit',minute:'2-digit',second:'2-digit'});
+        ls.style.color = 'var(--accent-secondary)';
+        setTimeout(() => { ls.style.color = ''; }, 800);
+      }
+      const rows = parseCSV(text);
+      state.rawCSV = text; state.rows = rows;
+      const { machines, attendance, hourlyTotals } = adaptRows(rows);
+      state.prevKpis       = state.kpis.totalMachines ? { ...state.kpis } : null;
+      state.machines       = machines;
+      state.attendanceData = attendance;
+      state.hourlyTotals   = hourlyTotals;
+      state.kpis           = calculateKPIs(machines);
+      state.alerts         = generateAlerts(machines, state.kpis);
+      UIManager.updateKPIs(state.kpis, state.prevKpis);
+      UIManager.updateAttendance(state.attendanceData);
+      UIManager.updateMachineStatusCounts(state.machines);
+      UIManager.renderMachineGrid(state.machines, state.currentFilter);
+      UIManager.renderAlerts(state.alerts);
+      UIManager.updateProductionFeed(state.machines);
+      ChartManager.updateCharts(state.machines, state.kpis, state.hourlyTotals);
+      if (isFirstLoad) Toast.success('Data loaded', `${machines.length} machines detected`);
+    } else {
+      const ls = document.getElementById('lastSync');
+      if (ls) ls.textContent = new Date().toLocaleTimeString('en-US',{hour12:false,hour:'2-digit',minute:'2-digit',second:'2-digit'});
+    }
+  } catch (e) {
+    live.consecutiveErrors++;
+    console.error('Fetch error:', e);
+    setConn(live.consecutiveErrors > 3 ? 'Offline (retrying)' : 'Retry pending…', false);
+    if (live.consecutiveErrors === 1) Toast.error('Connection error', e.message || 'Will retry shortly');
+  } finally {
+    live.inFlight = false;
+    scheduleNext();
+  }
+}
+function scheduleNext(){
+  clearTimeout(live.timer);
+  const backoff = live.consecutiveErrors > 0
+    ? Math.min(CONFIG.REFRESH_INTERVAL * Math.pow(2, live.consecutiveErrors - 1), 24*60*1000)
+    : CONFIG.REFRESH_INTERVAL;
+  live.nextFetchAt = Date.now() + backoff;
+  live.timer = setTimeout(liveTick, backoff);
+}
+function startCountdown(){
+  clearInterval(live.countdownTimer);
+  live.countdownTimer = setInterval(() => {
+    const ms  = Math.max(0, live.nextFetchAt - Date.now());
+    const sec = Math.ceil(ms / 1000);
+    const mm  = Math.floor(sec / 60), ss = sec % 60;
+    const nf  = document.getElementById('nextFetch');
+    if (nf) nf.textContent = state.autoRefresh ? `${mm}:${String(ss).padStart(2,'0')}` : 'PAUSED';
+    const cf  = document.getElementById('countdownFill');
+    if (cf){
+      const totalMs = live.consecutiveErrors > 0
+        ? Math.min(CONFIG.REFRESH_INTERVAL * Math.pow(2, live.consecutiveErrors - 1), 24*60*1000)
+        : CONFIG.REFRESH_INTERVAL;
+      cf.style.width = `${Math.max(0, Math.min(100, ms / totalMs * 100))}%`;
+    }
+  }, CONFIG.COUNTDOWN_TICK);
+}
+/* ============================================================
+   EVENT HANDLERS
+   ============================================================ */
+function initEvents(){
+  // Attach ripple to every interactive button
+  document.querySelectorAll('.icon-btn, .export-action-btn, .filter-btn, .nav-btn').forEach(attachRipple);
+  document.getElementById('forceRefreshBtn')?.addEventListener('click', () => {
+    if (live.inFlight){ Toast.info('Already fetching', 'Hold tight…'); return; }
+    clearTimeout(live.timer);
+    live.lastHash = '';
+    Toast.info('Refreshing…', 'Pulling latest data from Google Sheets');
+    liveTick();
+  });
+  document.getElementById('fullscreenBtn')?.addEventListener('click', function(){
+    if (!document.fullscreenElement){
+      document.documentElement.requestFullscreen();
+      this.querySelector('i').classList.replace('fa-expand','fa-compress');
+    } else {
+      document.exitFullscreen();
+      this.querySelector('i').classList.replace('fa-compress','fa-expand');
+    }
+  });
+  document.getElementById('refreshToggle')?.addEventListener('click', function(){
+    state.autoRefresh = !state.autoRefresh;
+    const i = this.querySelector('i');
+    const lbl = document.getElementById('refreshRateLabel');
+    if (state.autoRefresh){
+      i.classList.add('rotating'); this.title = 'Auto-refresh ON';
+      if (lbl) lbl.textContent = '3 min (auto)';
+      setConn('Resuming…', true);
+      Toast.success('Auto-refresh ON', 'Polling every 3 minutes');
+      if (!live.inFlight) liveTick();
+    } else {
+      i.classList.remove('rotating'); this.title = 'Auto-refresh OFF';
+      if (lbl) lbl.textContent = 'PAUSED';
+      setConn('Paused', false);
+      Toast.warning('Auto-refresh OFF', 'Click ⚡ to fetch manually');
+      clearTimeout(live.timer);
+    }
+  });
+  document.getElementById('exportBtn')?.addEventListener('click', () => {
+    document.getElementById('exportModal').classList.add('active');
+    ExportManager.displayArchiveList();
+  });
+  document.getElementById('closeExportModal')?.addEventListener('click', () => document.getElementById('exportModal').classList.remove('active'));
+  document.getElementById('exportModal')?.addEventListener('click', e => { if (e.target.id === 'exportModal') document.getElementById('exportModal').classList.remove('active'); });
+  document.getElementById('exportCSV')?.addEventListener('click', () => ExportManager.exportCSV());
+  document.getElementById('exportJSON')?.addEventListener('click', () => ExportManager.exportJSON());
+  document.getElementById('archiveData')?.addEventListener('click', () => ExportManager.archiveCurrentData());
+  document.getElementById('retrieveArchive')?.addEventListener('click', () => { ExportManager.displayArchiveList(); Toast.info('Archives refreshed', `${ExportManager.getArchives().length} saved locally`); });
+  document.getElementById('exportProduction')?.addEventListener('click', () => ExportManager.exportProductionReport());
+  document.getElementById('exportAttendance')?.addEventListener('click', () => ExportManager.exportAttendanceReport());
+  const debouncedSearch = debounce(() => {
+    UIManager.renderMachineGrid(state.machines, state.currentFilter);
+  }, 150);
+  document.getElementById('machineSearch')?.addEventListener('input', debouncedSearch);
+  document.querySelectorAll('.filter-btn').forEach(btn => {
+    btn.addEventListener('click', function(){
+      document.querySelectorAll('.filter-btn').forEach(b => b.classList.remove('active'));
+      this.classList.add('active');
+      state.currentFilter = this.dataset.filter;
+      UIManager.renderMachineGrid(state.machines, state.currentFilter);
+    });
+  });
+  // Keyboard shortcuts
+  document.addEventListener('keydown', e => {
+    if (e.target.matches('input, textarea')) {
+      if (e.key === 'Escape') e.target.blur();
+      return;
+    }
+    if (e.key === '/' || e.key === 's') {
+      e.preventDefault();
+      document.getElementById('machineSearch')?.focus();
+    } else if (e.key.toLowerCase() === 'r') {
+      document.getElementById('forceRefreshBtn')?.click();
+    } else if (e.key.toLowerCase() === 'f') {
+      document.getElementById('fullscreenBtn')?.click();
+    } else if (e.key.toLowerCase() === 'e') {
+      document.getElementById('exportBtn')?.click();
+    } else if (e.key === 'Escape') {
+      document.getElementById('exportModal')?.classList.remove('active');
+    }
+  });
+}
+/* ============================================================
+   MAIN APP
+   ============================================================ */
+async function init(){
+  initEvents();
+  ChartManager.createCharts();
+  setConn('Connecting…', false);
+  const grid = document.getElementById('machineGrid');
+  if (grid){
+    grid.innerHTML = Array.from({length:6}).map(() => '<div class="skeleton skeleton-panel"></div>').join('');
+  }
+  liveTick();
+  startCountdown();
+  setTimeout(() => document.getElementById('loadingScreen')?.classList.add('hidden'), 900);
+  UIManager.updateDateTime();
+  setInterval(UIManager.updateDateTime.bind(UIManager), CONFIG.CLOCK_INTERVAL);
+}
+document.addEventListener('DOMContentLoaded', init);
+</script>
+</body>
+</html>
